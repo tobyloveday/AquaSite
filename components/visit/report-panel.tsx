@@ -4,12 +4,16 @@ import { useState } from "react";
 import type { FullVisit } from "@/lib/site-notes";
 import { Card } from "./fields";
 
-type Format = "docx" | "pdf";
+type Format = "docx" | "pdf" | "zip";
 
 const MIME: Record<Format, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   pdf: "application/pdf",
+  zip: "application/zip",
 };
+
+// Most email services reject attachments over about 20–25 MB.
+const EMAIL_LIMIT = 20 * 1024 * 1024;
 
 type Props = {
   // Saves any unsaved edits and returns the latest visit from the server.
@@ -33,6 +37,22 @@ export function ReportPanel({ prepare }: Props) {
       const visit = await prepare();
       if (!visit) {
         setError("Couldn't save your changes, so the report wasn't created. Check your signal and try again.");
+        return;
+      }
+
+      if (format === "zip") {
+        if (visit.photos.length === 0) {
+          setError("There are no photos on this visit yet.");
+          return;
+        }
+        const zip = await import("@/lib/report/photos-zip");
+        const { blob, missing } = await zip.buildPhotosZip(visit, (done, total) =>
+          setProgress(`Adding photos ${done} of ${total}…`)
+        );
+        setFile(new File([blob], zip.photosZipName(visit), { type: MIME.zip }));
+        if (missing > 0) {
+          setNotice(`${missing} photo${missing === 1 ? "" : "s"} couldn't be downloaded. Check your signal and try again.`);
+        }
         return;
       }
 
@@ -83,6 +103,7 @@ export function ReportPanel({ prepare }: Props) {
     <Card title="Site note report">
       <p className="text-sm text-slate-600">
         Creates the report from everything saved above. Unsaved changes are saved first.
+        The photo export holds every photo at full size, plus marked-up copies and a photo log.
       </p>
       <div className="flex flex-wrap gap-2">
         <button
@@ -101,6 +122,14 @@ export function ReportPanel({ prepare }: Props) {
         >
           {busy === "pdf" ? "Creating…" : "Create PDF"}
         </button>
+        <button
+          type="button"
+          onClick={() => generate("zip")}
+          disabled={busy !== null}
+          className="rounded-md border border-aqua bg-white px-4 py-2 font-medium text-aqua disabled:border-slate-300 disabled:text-slate-400"
+        >
+          {busy === "zip" ? "Exporting…" : "Export all photos (.zip)"}
+        </button>
       </div>
 
       {progress && <p className="text-sm text-slate-500">{progress}</p>}
@@ -110,15 +139,21 @@ export function ReportPanel({ prepare }: Props) {
         <div className="flex flex-col gap-3 rounded-md border border-aqua/40 bg-aqua-light/40 p-3">
           <p className="text-sm">
             <span className="font-medium">{file.name}</span>{" "}
-            <span className="text-slate-500">({Math.max(1, Math.round(file.size / 1024))} KB)</span>
+            <span className="text-slate-500">({formatSize(file.size)})</span>
           </p>
+          {file.size > EMAIL_LIMIT && (
+            <p className="text-sm text-amber-700">
+              This is too big for most email. Use “Share” to save it to OneDrive, Teams or Files
+              instead.
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={share}
               className="rounded-md bg-aqua-dark px-4 py-2 font-medium text-white"
             >
-              Share / email
+              {file.size > EMAIL_LIMIT ? "Share / save" : "Share / email"}
             </button>
             <button
               type="button"
@@ -137,4 +172,9 @@ export function ReportPanel({ prepare }: Props) {
       {notice && <p className="text-sm text-amber-700">{notice}</p>}
     </Card>
   );
+}
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
