@@ -11,6 +11,9 @@
     "deploy": "npm run cf:build && wrangler deploy"
   },
   "dependencies": {
+    "docx": "^9.18.0",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "next": "15.5.20",
     "react": "19.2.7",
     "react-dom": "19.2.7"

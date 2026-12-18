@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getSessionFromRequest } from "@/lib/auth";
+import { cleanDate, cleanTime, ukNowTime, ukToday } from "@/lib/site-notes";
 
 export async function POST(request: NextRequest) {
   const session = await getSessionFromRequest(request);
@@ -24,14 +25,23 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
 
+  // The phone sends its own local date/time so the visit is dated as the user
+  // sees it; fall back to UK time if it is missing or malformed.
+  const visitDate = cleanDate(body?.visitDate) || ukToday();
+  const timeOn = cleanTime(body?.timeOn) || ukNowTime();
+
   const id = crypto.randomUUID();
   await db
-    .prepare("INSERT INTO site_visits (id, project_id, user_id) VALUES (?, ?, ?)")
-    .bind(id, projectId, session.id)
+    .prepare(
+      "INSERT INTO site_visits (id, project_id, user_id, visit_date, time_on) VALUES (?, ?, ?, ?, ?)"
+    )
+    .bind(id, projectId, session.id, visitDate, timeOn)
     .run();
 
   const visit = await db
-    .prepare("SELECT id, project_id, user_id, started_at, ended_at FROM site_visits WHERE id = ?")
+    .prepare(
+      "SELECT id, project_id, user_id, started_at, ended_at, visit_date, time_on FROM site_visits WHERE id = ?"
+    )
     .bind(id)
     .first();
 

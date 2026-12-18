@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getSessionFromRequest } from "@/lib/auth";
+import { findVisitInOrg } from "@/lib/visits";
+import { cleanTime, ukNowTime } from "@/lib/site-notes";
 
 export async function POST(
   request: NextRequest,
@@ -14,21 +16,22 @@ export async function POST(
   const { id } = await params;
   const db = await getDb();
 
-  const visit = await db
-    .prepare(
-      `SELECT site_visits.id FROM site_visits
-       JOIN projects ON projects.id = site_visits.project_id
-       WHERE site_visits.id = ? AND projects.org_id = ?`
-    )
-    .bind(id, session.orgId)
-    .first();
-  if (!visit) {
+  if (!(await findVisitInOrg(db, id, session.orgId))) {
     return NextResponse.json({ error: "Visit not found." }, { status: 404 });
   }
 
+  const body = await request.json().catch(() => null);
+  const timeOff = cleanTime(body?.timeOff) || ukNowTime();
+
+  // Keep a time off site the user already typed in; otherwise record now.
   await db
-    .prepare("UPDATE site_visits SET ended_at = datetime('now') WHERE id = ?")
-    .bind(id)
+    .prepare(
+      `UPDATE site_visits
+       SET ended_at = datetime('now'),
+           time_off = CASE WHEN time_off IS NULL OR time_off = '' THEN ? ELSE time_off END
+       WHERE id = ?`
+    )
+    .bind(timeOff, id)
     .run();
 
   return NextResponse.json({ ok: true });

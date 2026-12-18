@@ -19,8 +19,8 @@ export default async function DashboardPage() {
         Logged in as {session.email} ({session.role})
       </p>
       <p className="max-w-md text-sm text-slate-500">
-        This is a placeholder — site visits, camera capture and the map
-        view get built next.
+        Open a project to start a site visit, take photos and create a site
+        note report.
       </p>
       <Link
         href="/projects"

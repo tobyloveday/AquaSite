@@ -39,4 +39,10 @@ New database migrations: `npx wrangler d1 migrations apply aquasite-db --remote`
 
 ## Status
 
-This is the initial scaffold only. No login, project management, camera capture, offline storage, or map yet — those get built next, following the architecture in the product spec.
+Working: login, projects, site visits, photo capture (online only), and the **site note report**:
+
+- Visit details: date, time on/off site, attendees, weather, purpose, site notes, actions
+- Per-photo description and dimensions
+- Word (.docx) and PDF report built on the phone (`lib/report/`), shared via the phone's share sheet so users can email it to themselves
+
+Not yet built: photo markup, PDF documents saved for offline use on site, offline capture/sync, map view.
