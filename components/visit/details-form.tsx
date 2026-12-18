@@ -1,6 +1,16 @@
 "use client";
 
-import type { Action, VisitDetails } from "@/lib/site-notes";
+import { useRef, useState } from "react";
+import {
+  NOTE_SECTIONS,
+  VISIT_PURPOSES,
+  noteText,
+  type Action,
+  type NoteKey,
+  type NoteSection,
+  type VisitDetails,
+} from "@/lib/site-notes";
+import { appendDictation, useDictation } from "@/lib/use-dictation";
 import { Card, Field, SaveButton, inputClass } from "./fields";
 
 const WEATHER_SUGGESTIONS = [
@@ -14,6 +24,8 @@ const WEATHER_SUGGESTIONS = [
   "Fog / poor visibility",
 ];
 
+const OTHER = "__other__";
+
 type Props = {
   value: VisitDetails;
   onChange: (next: VisitDetails) => void;
@@ -25,6 +37,38 @@ type Props = {
 export function DetailsForm({ value, onChange, dirty, saving, onSave }: Props) {
   const set = <K extends keyof VisitDetails>(key: K, v: VisitDetails[K]) =>
     onChange({ ...value, [key]: v });
+
+  const dictation = useDictation();
+  // Sections with notes start open; after that the user controls them.
+  const [openKeys, setOpenKeys] = useState<Set<string>>(
+    () => new Set(value.notes.filter((n) => n.text.trim()).map((n) => n.key))
+  );
+
+  const setNote = (key: NoteKey, text: string, base: NoteSection[] = value.notes) => {
+    const others = base.filter((n) => n.key !== key);
+    return text ? [...others, { key, text }] : others;
+  };
+
+  // Dictated phrases arrive asynchronously, so apply them to the latest value.
+  const latest = useRef(value);
+  latest.current = value;
+
+  function toggleMic(id: string, apply: (current: VisitDetails, text: string) => VisitDetails) {
+    if (dictation.activeId === id) {
+      dictation.stop();
+      return;
+    }
+    dictation.start(id, (text) => {
+      const next = apply(latest.current, text);
+      latest.current = next;
+      onChange(next);
+    });
+  }
+
+  const micFor = (id: string, apply: (current: VisitDetails, text: string) => VisitDetails) =>
+    dictation.supported ? (
+      <MicButton active={dictation.activeId === id} onClick={() => toggleMic(id, apply)} />
+    ) : null;
 
   return (
     <Card title="Visit details" right={<SaveButton dirty={dirty} saving={saving} onClick={onSave} />}>
@@ -56,6 +100,8 @@ export function DetailsForm({ value, onChange, dirty, saving, onSave }: Props) {
         </Field>
       </div>
 
+      <PurposeField value={value.purpose} onChange={(v) => set("purpose", v)} />
+
       <Field label="Attendees">
         <input
           type="text"
@@ -81,25 +127,78 @@ export function DetailsForm({ value, onChange, dirty, saving, onSave }: Props) {
         </datalist>
       </Field>
 
-      <Field label="Purpose of visit">
-        <input
-          type="text"
-          placeholder="e.g. Progress inspection, chamber installation"
-          value={value.purpose}
-          onChange={(e) => set("purpose", e.target.value)}
-          className={inputClass}
-        />
-      </Field>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-sm font-semibold text-slate-800">Site notes</p>
+          <p className="text-xs text-slate-500">
+            {dictation.supported ? "Tap 🎤 to speak your notes" : "Use your keyboard’s 🎤 to dictate"}
+          </p>
+        </div>
+        {dictation.error && <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-800">{dictation.error}</p>}
 
-      <Field label="Site notes">
-        <textarea
-          rows={6}
-          placeholder="Progress, observations, H&S, quality, programme…"
-          value={value.general_notes}
-          onChange={(e) => set("general_notes", e.target.value)}
-          className={inputClass}
-        />
-      </Field>
+        {NOTE_SECTIONS.map((section) => {
+          const text = noteText(value.notes, section.key);
+          const id = `note-${section.key}`;
+          const listening = dictation.activeId === id;
+          return (
+            <details
+              key={section.key}
+              open={openKeys.has(section.key) || listening}
+              onToggle={(e) => {
+                const isOpen = (e.currentTarget as HTMLDetailsElement).open;
+                setOpenKeys((prev) => {
+                  if (prev.has(section.key) === isOpen) return prev;
+                  const next = new Set(prev);
+                  if (isOpen) next.add(section.key);
+                  else next.delete(section.key);
+                  return next;
+                });
+              }}
+              className="group rounded-md border border-slate-200 bg-white open:border-aqua/40"
+            >
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5">
+                <span className="text-sm font-medium text-slate-800">
+                  {section.heading}
+                  {text && <span className="ml-2 text-xs font-normal text-aqua-green">✓</span>}
+                </span>
+                <span className="text-slate-400 transition group-open:rotate-180">▾</span>
+              </summary>
+              <div className="flex flex-col gap-2 px-3 pb-3">
+                <div className="flex items-start gap-2">
+                  <textarea
+                    id={id}
+                    rows={3}
+                    placeholder={section.hint}
+                    value={text}
+                    onChange={(e) => set("notes", setNote(section.key, e.target.value))}
+                    className={inputClass}
+                  />
+                  {micFor(id, (cur, spoken) => ({
+                    ...cur,
+                    notes: setNote(section.key, appendDictation(noteText(cur.notes, section.key), spoken), cur.notes),
+                  }))}
+                </div>
+                {listening && (
+                  <p className="text-sm text-red-600" aria-live="polite">
+                    ● Listening… {dictation.interim && <span className="text-slate-500">{dictation.interim}</span>}
+                  </p>
+                )}
+              </div>
+            </details>
+          );
+        })}
+
+        {value.general_notes && (
+          <Field label="General notes (from before headings were added)">
+            <textarea
+              rows={4}
+              value={value.general_notes}
+              onChange={(e) => set("general_notes", e.target.value)}
+              className={inputClass}
+            />
+          </Field>
+        )}
+      </div>
 
       <ActionsEditor actions={value.actions} onChange={(actions) => set("actions", actions)} />
 
@@ -110,13 +209,71 @@ export function DetailsForm({ value, onChange, dirty, saving, onSave }: Props) {
   );
 }
 
+function MicButton({ active, onClick }: { active: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={active ? "Stop dictation" : "Dictate"}
+      aria-pressed={active}
+      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg ${
+        active ? "animate-pulse bg-red-600 text-white" : "border border-slate-300 bg-white"
+      }`}
+    >
+      {active ? "■" : "🎤"}
+    </button>
+  );
+}
+
+function PurposeField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const isListed = (VISIT_PURPOSES as readonly string[]).includes(value);
+  const [otherChosen, setOtherChosen] = useState(!!value && !isListed);
+  const selectValue = isListed ? value : otherChosen ? OTHER : "";
+
+  return (
+    <Field label="Purpose of visit">
+      <select
+        value={selectValue}
+        onChange={(e) => {
+          if (e.target.value === OTHER) {
+            setOtherChosen(true);
+            onChange(isListed ? "" : value);
+          } else {
+            setOtherChosen(false);
+            onChange(e.target.value);
+          }
+        }}
+        className={inputClass}
+      >
+        <option value="">Select…</option>
+        {VISIT_PURPOSES.map((p) => (
+          <option key={p} value={p}>
+            {p}
+          </option>
+        ))}
+        <option value={OTHER}>Other (please specify)</option>
+      </select>
+      {selectValue === OTHER && (
+        <input
+          type="text"
+          autoFocus
+          placeholder="Describe the purpose of the visit"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className={`${inputClass} mt-2`}
+        />
+      )}
+    </Field>
+  );
+}
+
 function ActionsEditor({ actions, onChange }: { actions: Action[]; onChange: (a: Action[]) => void }) {
   const update = (i: number, patch: Partial<Action>) =>
     onChange(actions.map((a, idx) => (idx === i ? { ...a, ...patch } : a)));
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm font-medium text-slate-700">Actions</p>
+      <p className="text-sm font-semibold text-slate-800">Actions</p>
       {actions.length === 0 && <p className="text-sm text-slate-500">No actions yet.</p>}
       {actions.map((action, i) => (
         <div key={i} className="flex flex-col gap-2 rounded-md border border-slate-200 p-3">

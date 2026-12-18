@@ -49,7 +49,7 @@ export async function PATCH(
     .prepare(
       `UPDATE site_visits
        SET visit_date = ?, time_on = ?, time_off = ?, attendees = ?, weather = ?,
-           purpose = ?, general_notes = ?, actions_json = ?
+           purpose = ?, general_notes = ?, notes_json = ?, actions_json = ?
        WHERE id = ?`
     )
     .bind(
@@ -60,6 +60,7 @@ export async function PATCH(
       details.weather,
       details.purpose,
       details.general_notes,
+      JSON.stringify(details.notes),
       JSON.stringify(details.actions),
       id
     )

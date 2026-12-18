@@ -41,9 +41,11 @@ New database migrations: `npx wrangler d1 migrations apply aquasite-db --remote`
 
 Working: login, projects, site visits, photo capture (online only), and the **site note report**:
 
-- Visit details: date, time on/off site, attendees, weather, purpose, site notes, actions
+- Visit details: date, time on/off site, attendees, weather, purpose of visit (dropdown, `VISIT_PURPOSES`), actions
+- Site notes under standard headings (`NOTE_SECTIONS` in `lib/site-notes.ts`), with voice dictation via the browser's built-in speech recognition (`lib/use-dictation.ts`)
 - Per-photo description and dimensions
 - Photo markup: arrows, circles, boxes, freehand pen and text labels (`components/visit/markup-editor.tsx`, `lib/markup.ts`). The original is kept; the marked-up JPEG is stored alongside it and used in reports
-- Word (.docx) and PDF report built on the phone (`lib/report/`), shared via the phone's share sheet so users can email it to themselves
+- Word (.docx) and PDF report built on the phone (`lib/report/`), shared via the phone's share sheet so users can email it to themselves. Styled to the Aqua Consultants report template (`lib/brand.ts`, `public/brand/`, Poppins in `public/fonts/`, OFL licence)
+- Team logins: admins add people on `/team`, which issues a one-time temporary password; users must set their own on first login (`/account`). Admins can reset passwords, change roles and disable logins (disabling takes effect immediately for all API calls)
 
 Not yet built: PDF documents saved for offline use on site, offline capture/sync, map view.

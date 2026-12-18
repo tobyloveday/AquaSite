@@ -15,6 +15,8 @@ type UserRow = {
   email: string;
   password_hash: string;
   role: SessionUser["role"];
+  must_change_password: number;
+  disabled: number;
 };
 
 export async function POST(request: NextRequest) {
@@ -38,11 +40,11 @@ export async function POST(request: NextRequest) {
   }
 
   const row = await db
-    .prepare("SELECT id, org_id, name, email, password_hash, role FROM users WHERE email = ?")
+    .prepare("SELECT id, org_id, name, email, password_hash, role, must_change_password, disabled FROM users WHERE email = ?")
     .bind(email)
     .first<UserRow>();
 
-  if (!row || !(await verifyPassword(password, row.password_hash))) {
+  if (!row || row.disabled || !(await verifyPassword(password, row.password_hash))) {
     await recordFailedLogin(db, email);
     return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
   }
@@ -58,7 +60,10 @@ export async function POST(request: NextRequest) {
   };
   const cookieValue = await createSessionCookieValue(sessionUser);
 
-  const response = NextResponse.json({ user: sessionUser });
+  const response = NextResponse.json({
+    user: sessionUser,
+    mustChangePassword: row.must_change_password === 1,
+  });
   response.cookies.set(SESSION_COOKIE.name, cookieValue, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",

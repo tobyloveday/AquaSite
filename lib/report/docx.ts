@@ -5,6 +5,7 @@ import {
   BorderStyle,
   Document,
   Footer,
+  Header,
   HeadingLevel,
   ImageRun,
   Packer,
@@ -14,14 +15,18 @@ import {
   Table,
   TableCell,
   TableRow,
+  TabStopType,
   TextRun,
   WidthType,
 } from "docx";
+import { BRAND } from "@/lib/brand";
 import type { FullVisit } from "@/lib/site-notes";
 import {
   detailRows,
   formatUkDate,
   generatedLine,
+  loadLogo,
+  noteSections,
   photoDimensionLines,
   photoHeading,
   photoLocation,
@@ -29,9 +34,9 @@ import {
   type ReportImage,
 } from "./common";
 
-const BRAND = "0E7490";
-const GREY = "64748B";
-const BORDER = { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" };
+const C = BRAND.colours;
+const GREY = C.grey;
+const BORDER = { style: BorderStyle.SINGLE, size: 4, color: "FFFFFF" };
 const CELL_BORDERS = { top: BORDER, bottom: BORDER, left: BORDER, right: BORDER };
 
 // Max image box in pixels (docx converts at 96 dpi): ~15 x 9.5 cm, so about
@@ -47,12 +52,23 @@ function textRuns(text: string, opts: { bold?: boolean; color?: string; size?: n
   );
 }
 
+// Template "Heading 2": blue, bold, 18pt.
 function heading(text: string) {
   return new Paragraph({
     heading: HeadingLevel.HEADING_2,
     keepNext: true,
-    spacing: { before: 320, after: 120 },
-    children: [new TextRun({ text, bold: true, color: BRAND, size: 28 })],
+    spacing: { before: 360, after: 140 },
+    children: [new TextRun({ text, bold: true, color: C.blue, size: 32 })],
+  });
+}
+
+// Template "Heading 3": dark navy.
+function subheading(text: string) {
+  return new Paragraph({
+    heading: HeadingLevel.HEADING_3,
+    keepNext: true,
+    spacing: { before: 200, after: 80 },
+    children: [new TextRun({ text, bold: true, color: C.navyDark, size: 22 })],
   });
 }
 
@@ -65,13 +81,23 @@ function para(text: string, opts: { color?: string; italics?: boolean } = {}) {
   });
 }
 
-function cell(text: string, opts: { header?: boolean; widthPct: number }) {
+// Template tables: navy header row with white text, light-blue body cells,
+// bold label column.
+function cell(text: string, opts: { header?: boolean; label?: boolean; widthPct: number }) {
+  const fill = opts.header ? C.navy : C.lightBlue;
   return new TableCell({
     width: { size: opts.widthPct, type: WidthType.PERCENTAGE },
     borders: CELL_BORDERS,
-    shading: opts.header ? { type: ShadingType.CLEAR, color: "auto", fill: "E0F2FE" } : undefined,
-    margins: { top: 60, bottom: 60, left: 100, right: 100 },
-    children: [new Paragraph({ children: textRuns(text || "—", { bold: opts.header }) })],
+    shading: { type: ShadingType.CLEAR, color: "auto", fill },
+    margins: { top: 70, bottom: 70, left: 110, right: 110 },
+    children: [
+      new Paragraph({
+        children: textRuns(text || "—", {
+          bold: opts.header || opts.label,
+          color: opts.header ? "FFFFFF" : C.text,
+        }),
+      }),
+    ],
   });
 }
 
@@ -81,7 +107,7 @@ function detailsTable(visit: FullVisit) {
     rows: detailRows(visit).map(
       ([label, value]) =>
         new TableRow({
-          children: [cell(label, { header: true, widthPct: 30 }), cell(value, { widthPct: 70 })],
+          children: [cell(label, { label: true, widthPct: 30 }), cell(value, { widthPct: 70 })],
         })
     ),
   });
@@ -125,7 +151,7 @@ function photoBlocks(visit: FullVisit, images: Map<string, ReportImage>): Paragr
       new Paragraph({
         keepNext: true,
         spacing: { before: 240, after: 80 },
-        children: [new TextRun({ text: photoHeading(photo, index), bold: true })],
+        children: [new TextRun({ text: photoHeading(photo, index), bold: true, color: C.navyDark })],
       }),
     ];
 
@@ -144,7 +170,10 @@ function photoBlocks(visit: FullVisit, images: Map<string, ReportImage>): Paragr
     }
     for (const line of photoDimensionLines(photo)) {
       blocks.push(
-        new Paragraph({ bullet: { level: 0 }, children: [new TextRun({ text: line })] })
+        new Paragraph({
+          indent: { left: 360, hanging: 240 },
+          children: [new TextRun({ text: "•  ", color: C.orange, bold: true }), new TextRun({ text: line })],
+        })
       );
     }
     const loc = photoLocation(photo);
@@ -157,36 +186,72 @@ function photoBlocks(visit: FullVisit, images: Map<string, ReportImage>): Paragr
   });
 }
 
+function notesBlocks(visit: FullVisit): Paragraph[] {
+  const sections = noteSections(visit);
+  if (sections.length === 0) return [para("")];
+  return sections.flatMap(([title, text]) => [subheading(title), para(text)]);
+}
+
+function footerText(text: string) {
+  return new Paragraph({
+    alignment: AlignmentType.CENTER,
+    spacing: { after: 20 },
+    children: [new TextRun({ text, color: C.navy, size: 16 })],
+  });
+}
+
 export async function buildDocx(
   visit: FullVisit,
   images: Map<string, ReportImage>
 ): Promise<Blob> {
+  const logo = await loadLogo();
+  const logoWidth = 200; // px, about 5.3 cm
   const doc = new Document({
     creator: visit.author_name,
     title: `${reportTitle()} — ${visit.project.project_code}`,
-    styles: { default: { document: { run: { font: "Arial", size: 21 } } } },
+    styles: { default: { document: { run: { font: BRAND.font, size: 20, color: C.text } } } },
     sections: [
       {
         properties: {
           page: {
             size: { width: 11906, height: 16838 }, // A4
-            margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 }, // 2 cm
+            margin: { top: 1700, bottom: 1700, left: 1134, right: 1134, header: 500, footer: 400 },
           },
+        },
+        headers: {
+          default: new Header({
+            children: [
+              new Paragraph({
+                children: logo
+                  ? [
+                      new ImageRun({
+                        type: "png",
+                        data: logo.png,
+                        transformation: {
+                          width: logoWidth,
+                          height: Math.round(logoWidth / BRAND.logoAspect),
+                        },
+                      }),
+                    ]
+                  : [new TextRun({ text: BRAND.companyName, bold: true, color: C.navy, size: 28 })],
+              }),
+            ],
+          }),
         },
         footers: {
           default: new Footer({
             children: [
+              ...BRAND.footerLines.map(footerText),
               new Paragraph({
-                alignment: AlignmentType.CENTER,
+                tabStops: [{ type: TabStopType.RIGHT, position: 9638 }],
                 children: [
                   new TextRun({
-                    text: `${visit.project.project_code} · ${formatUkDate(visit.visit_date)} · Page `,
+                    text: `${visit.project.project_code} · ${formatUkDate(visit.visit_date)}`,
                     color: GREY,
                     size: 16,
                   }),
-                  new TextRun({ children: [PageNumber.CURRENT], color: GREY, size: 16 }),
-                  new TextRun({ text: " of ", color: GREY, size: 16 }),
-                  new TextRun({ children: [PageNumber.TOTAL_PAGES], color: GREY, size: 16 }),
+                  new TextRun({ text: "\tPage | ", color: C.navy, size: 18 }),
+                  new TextRun({ children: [PageNumber.CURRENT], color: C.navy, size: 18 }),
                 ],
               }),
             ],
@@ -195,24 +260,25 @@ export async function buildDocx(
         children: [
           new Paragraph({
             heading: HeadingLevel.TITLE,
-            spacing: { after: 80 },
-            children: [new TextRun({ text: reportTitle(), bold: true, color: BRAND, size: 40 })],
+            spacing: { after: 60 },
+            children: [new TextRun({ text: reportTitle(), bold: true, color: C.navy, size: 52 })],
           }),
           new Paragraph({
-            spacing: { after: 240 },
+            spacing: { after: 280 },
             children: [
               new TextRun({
                 text: `${visit.project.project_code} — ${visit.project.project_name}`,
-                color: GREY,
+                color: C.green,
+                size: 28,
               }),
             ],
           }),
           detailsTable(visit),
-          heading("1. Site notes"),
-          para(visit.general_notes),
-          heading("2. Actions"),
+          heading("1   Site notes"),
+          ...notesBlocks(visit),
+          heading("2   Actions"),
           ...(visit.actions.length ? [actionsTable(visit)] : [para("")]),
-          heading(`3. Photo log (${visit.photos.length})`),
+          heading(`3   Photo log (${visit.photos.length})`),
           ...photoBlocks(visit, images),
           new Paragraph({
             spacing: { before: 360 },

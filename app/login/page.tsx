@@ -28,13 +28,15 @@ export default function LoginPage() {
       return;
     }
 
-    router.push("/dashboard");
+    const data = await res.json().catch(() => null);
+    router.push(data?.mustChangePassword ? "/account?first=1" : "/dashboard");
     router.refresh();
   }
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-8">
-      <h1 className="text-2xl font-bold text-aqua">Log in to AquaSite</h1>
+      <img src="/brand/logo.png" alt="Aqua Consultants" className="w-64" />
+      <h1 className="text-xl font-semibold text-aqua">Log in to AquaSite</h1>
       <form onSubmit={handleSubmit} className="flex w-full max-w-sm flex-col gap-4">
         <label className="flex flex-col gap-1 text-sm text-slate-700">
           Email
@@ -67,6 +69,9 @@ export default function LoginPage() {
           {submitting ? "Logging in…" : "Log in"}
         </button>
       </form>
+      <p className="max-w-sm text-center text-xs text-slate-500">
+        No login yet? Ask your AquaSite admin to add you.
+      </p>
     </main>
   );
 }

@@ -7,11 +7,18 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ["Poppins", "ui-sans-serif", "system-ui", "sans-serif"],
+      },
       colors: {
+        // Aqua Consultants brand (from the report template).
         aqua: {
-          DEFAULT: "#0891b2",
-          dark: "#0e7490",
-          light: "#67e8f9",
+          DEFAULT: "#124B6C", // navy
+          dark: "#133F69",
+          light: "#BDDFF4",
+          blue: "#39A1CB",
+          green: "#8EC14D",
+          orange: "#F0A33A",
         },
       },
     },
