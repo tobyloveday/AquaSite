@@ -1,0 +1,91 @@
+"use client";
+
+import { Suspense, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { inputClass } from "@/components/visit/fields";
+
+function AccountForm() {
+  const router = useRouter();
+  const first = useSearchParams().get("first") === "1";
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (next !== confirm) {
+      setError("The new passwords don't match.");
+      return;
+    }
+    setSaving(true);
+    const res = await fetch("/api/account/password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ currentPassword: current, newPassword: next }),
+    });
+    setSaving(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      setError(data?.error ?? "Could not change password.");
+      return;
+    }
+    setDone(true);
+    if (first) router.push("/dashboard");
+  }
+
+  return (
+    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-5 p-6">
+      <img src="/brand/logo.png" alt="Aqua Consultants" className="w-48" />
+      <h1 className="text-xl font-semibold text-aqua">
+        {first ? "Set your own password" : "Change password"}
+      </h1>
+      {first && (
+        <p className="text-sm text-slate-600">
+          You logged in with a temporary password. Choose a new one (at least
+          10 characters) to carry on.
+        </p>
+      )}
+      <form onSubmit={submit} className="flex flex-col gap-3">
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+          {first ? "Temporary password" : "Current password"}
+          <input type="password" autoComplete="current-password" required value={current}
+            onChange={(e) => setCurrent(e.target.value)} className={inputClass} />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+          New password
+          <input type="password" autoComplete="new-password" required minLength={10} value={next}
+            onChange={(e) => setNext(e.target.value)} className={inputClass} />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+          Confirm new password
+          <input type="password" autoComplete="new-password" required minLength={10} value={confirm}
+            onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
+        </label>
+        {error && <p className="text-sm text-red-600">{error}</p>}
+        {done && !first && <p className="text-sm text-aqua-green">Password changed.</p>}
+        <button type="submit" disabled={saving}
+          className="rounded-md bg-aqua px-4 py-2 font-medium text-white disabled:opacity-60">
+          {saving ? "Saving…" : "Save new password"}
+        </button>
+      </form>
+      {!first && (
+        <Link href="/dashboard" className="text-sm text-aqua underline">
+          Back to dashboard
+        </Link>
+      )}
+    </main>
+  );
+}
+
+export default function AccountPage() {
+  return (
+    <Suspense>
+      <AccountForm />
+    </Suspense>
+  );
+}

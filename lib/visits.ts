@@ -2,6 +2,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import {
   cleanActions,
   cleanDimensions,
+  cleanNotes,
   parseJsonList,
   type FullVisit,
 } from "@/lib/site-notes";
@@ -19,6 +20,7 @@ type VisitRow = {
   weather: string | null;
   purpose: string | null;
   general_notes: string | null;
+  notes_json: string | null;
   actions_json: string | null;
   author_name: string;
   project_code: string;
@@ -62,7 +64,7 @@ export async function loadFullVisit(
   const row = await db
     .prepare(
       `SELECT v.id, v.project_id, v.started_at, v.ended_at, v.visit_date, v.time_on, v.time_off,
-              v.attendees, v.weather, v.purpose, v.general_notes, v.actions_json,
+              v.attendees, v.weather, v.purpose, v.general_notes, v.notes_json, v.actions_json,
               u.name AS author_name,
               p.project_code, p.project_name, p.client, p.location
        FROM site_visits v
@@ -96,6 +98,7 @@ export async function loadFullVisit(
     weather: row.weather ?? "",
     purpose: row.purpose ?? "",
     general_notes: row.general_notes ?? "",
+    notes: parseJsonList(row.notes_json, cleanNotes),
     actions: parseJsonList(row.actions_json, cleanActions),
     project: {
       id: row.project_id,

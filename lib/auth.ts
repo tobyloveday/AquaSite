@@ -137,6 +137,25 @@ export const SESSION_COOKIE = {
   maxAgeSeconds: SESSION_DURATION_MS / 1000,
 };
 
+// Used by every API route. Also checks the account hasn't been disabled since
+// the session cookie was issued, so removing someone takes effect at once.
 export async function getSessionFromRequest(request: NextRequest): Promise<SessionUser | null> {
-  return verifySessionCookieValue(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const session = await verifySessionCookieValue(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+  if (!session) return null;
+  const { env } = await getCloudflareContext({ async: true });
+  const row = await env.DB.prepare("SELECT disabled FROM users WHERE id = ?")
+    .bind(session.id)
+    .first<{ disabled: number }>();
+  if (!row || row.disabled) return null;
+  return session;
 }
+
+// Readable temporary password (no 0/O, 1/l/I), e.g. "kd7-Xmp4-tq9R".
+export function generateTempPassword(): string {
+  const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  const s = Array.from(bytes, (b) => chars[b % chars.length]).join("");
+  return `${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8, 12)}`;
+}
+
+export const MIN_PASSWORD_LENGTH = 10;

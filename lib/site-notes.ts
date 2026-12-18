@@ -15,6 +15,44 @@ export const UNIT_LABELS: Record<DimensionUnit, string> = {
 };
 
 export type Dimension = { label: string; value: string; unit: DimensionUnit };
+
+// Purpose of visit options. Anything else is stored as free text ("Other").
+export const VISIT_PURPOSES = [
+  "Site walkover",
+  "Visual inspection",
+  "Structural inspection",
+  "Progress inspection",
+  "Condition survey",
+  "Asset inspection (e.g. pumping station, WwTW)",
+  "Pre-start / pre-construction meeting",
+  "Site progress meeting",
+  "Health & safety inspection",
+  "Environmental inspection",
+  "Quality inspection / audit",
+  "Testing witness (e.g. pressure / concrete)",
+  "CCTV / drainage survey attendance",
+  "Defect investigation",
+  "Snagging inspection",
+  "Handover / completion inspection",
+  "Client / stakeholder meeting",
+] as const;
+
+// Standard site-note headings used on every visit, in report order.
+export const NOTE_SECTIONS = [
+  { key: "progress", heading: "Works in progress", hint: "Activities on site, progress since last visit" },
+  { key: "health_safety", heading: "Health & safety", hint: "PPE, excavations, edge protection, permits, near misses" },
+  { key: "quality", heading: "Quality & workmanship", hint: "Materials, compliance with drawings and specification" },
+  { key: "environmental", heading: "Environmental", hint: "Pollution prevention, silt, spills, waste, ecology" },
+  { key: "traffic_access", heading: "Traffic management & access", hint: "TM layout, signage, public interface, access routes" },
+  { key: "services", heading: "Existing services & utilities", hint: "Located services, permits to dig, strikes or near misses" },
+  { key: "programme", heading: "Programme & delays", hint: "Look-ahead, delays, weather impact, resources" },
+  { key: "issues", heading: "Issues, defects & risks", hint: "Problems found, risks, items to monitor" },
+  { key: "instructions", heading: "Instructions & agreements", hint: "Instructions given, decisions agreed on site" },
+  { key: "other", heading: "Other comments", hint: "Anything else" },
+] as const;
+export type NoteKey = (typeof NOTE_SECTIONS)[number]["key"];
+export type NoteSection = { key: NoteKey; text: string };
+const NOTE_KEYS = NOTE_SECTIONS.map((s) => s.key) as readonly string[];
 export type Action = { description: string; owner: string; due: string };
 
 export type VisitDetails = {
@@ -24,7 +62,8 @@ export type VisitDetails = {
   attendees: string;
   weather: string;
   purpose: string;
-  general_notes: string;
+  general_notes: string; // older visits' free-text notes, shown as "General notes"
+  notes: NoteSection[];
   actions: Action[];
 };
 
@@ -111,6 +150,26 @@ export function cleanActions(value: unknown): Action[] {
     .filter((a) => a.description);
 }
 
+export function cleanNotes(value: unknown): NoteSection[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const out: NoteSection[] = [];
+  for (const n of value) {
+    const key = n?.key;
+    if (typeof key !== "string" || !NOTE_KEYS.includes(key) || seen.has(key)) continue;
+    const text = str(n?.text, MAX_LONG);
+    if (!text.trim()) continue;
+    seen.add(key);
+    out.push({ key: key as NoteKey, text });
+  }
+  // Keep the standard heading order.
+  return out.sort((a, b) => NOTE_KEYS.indexOf(a.key) - NOTE_KEYS.indexOf(b.key));
+}
+
+export function noteText(notes: NoteSection[], key: NoteKey): string {
+  return notes.find((n) => n.key === key)?.text ?? "";
+}
+
 export function cleanVisitDetails(body: unknown): VisitDetails {
   const b = (body ?? {}) as Record<string, unknown>;
   return {
@@ -121,6 +180,7 @@ export function cleanVisitDetails(body: unknown): VisitDetails {
     weather: str(b.weather, MAX_SHORT),
     purpose: str(b.purpose, 2000),
     general_notes: str(b.general_notes, MAX_LONG),
+    notes: cleanNotes(b.notes),
     actions: cleanActions(b.actions),
   };
 }

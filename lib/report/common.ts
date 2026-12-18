@@ -1,6 +1,8 @@
 // Browser-only helpers shared by the Word and PDF report builders.
 
+import { BRAND } from "@/lib/brand";
 import {
+  NOTE_SECTIONS,
   formatDimension,
   formatUkDate,
   formatUkDateTime,
@@ -127,6 +129,35 @@ export function photoLocation(photo: VisitPhoto): string {
 
 export function photoDimensionLines(photo: VisitPhoto): string[] {
   return photo.dimensions.map(formatDimension);
+}
+
+// Site notes as [heading, text] pairs, in the standard heading order, skipping
+// empty headings. Older visits' free-text notes come last.
+export function noteSections(visit: FullVisit): [string, string][] {
+  const out: [string, string][] = [];
+  for (const section of NOTE_SECTIONS) {
+    const text = visit.notes.find((n) => n.key === section.key)?.text.trim();
+    if (text) out.push([section.heading, text]);
+  }
+  if (visit.general_notes.trim()) out.push(["General notes", visit.general_notes.trim()]);
+  return out;
+}
+
+export type ReportLogo = { png: Uint8Array; dataUrl: string };
+
+export async function loadLogo(): Promise<ReportLogo | null> {
+  try {
+    const res = await fetch(BRAND.logoUrl);
+    if (!res.ok) return null;
+    const png = new Uint8Array(await res.arrayBuffer());
+    let binary = "";
+    for (let i = 0; i < png.length; i += 0x8000) {
+      binary += String.fromCharCode(...png.subarray(i, i + 0x8000));
+    }
+    return { png, dataUrl: `data:image/png;base64,${btoa(binary)}` };
+  } catch {
+    return null;
+  }
 }
 
 export function generatedLine(): string {

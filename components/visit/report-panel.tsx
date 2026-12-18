@@ -107,7 +107,7 @@ export function ReportPanel({ prepare }: Props) {
       {error && <p className="text-sm text-red-600">{error}</p>}
 
       {file && (
-        <div className="flex flex-col gap-3 rounded-md border border-aqua/40 bg-cyan-50 p-3">
+        <div className="flex flex-col gap-3 rounded-md border border-aqua/40 bg-aqua-light/40 p-3">
           <p className="text-sm">
             <span className="font-medium">{file.name}</span>{" "}
             <span className="text-slate-500">({Math.max(1, Math.round(file.size / 1024))} KB)</span>

@@ -25,6 +25,7 @@ function detailsOf(v: FullVisit): VisitDetails {
     weather: v.weather,
     purpose: v.purpose,
     general_notes: v.general_notes,
+    notes: v.notes,
     actions: v.actions,
   };
 }
