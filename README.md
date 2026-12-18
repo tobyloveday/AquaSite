@@ -39,7 +39,7 @@ New database migrations: `npx wrangler d1 migrations apply aquasite-db --remote`
 
 ## Status
 
-Working: login, projects, site visits, photo capture (online only), and the **site note report**:
+Working: login, projects, site visits, photo capture (online only; photos are resized on the phone to 2,500 px, `lib/compress-photo.ts`), and the **site note report**:
 
 - Visit details: date, time on/off site, attendees, weather, purpose of visit (dropdown, `VISIT_PURPOSES`), actions
 - Site notes under standard headings (`NOTE_SECTIONS` in `lib/site-notes.ts`), with voice dictation via the browser's built-in speech recognition (`lib/use-dictation.ts`)
