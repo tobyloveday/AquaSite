@@ -4,6 +4,7 @@ import {
   DIMENSION_UNITS,
   UNIT_LABELS,
   formatUkDateTime,
+  photoUrl,
   type Dimension,
   type DimensionUnit,
   type VisitPhoto,
@@ -20,9 +21,10 @@ type Props = {
   saving: boolean;
   onChange: (next: PhotoDraft) => void;
   onSave: () => void;
+  onMarkup: () => void;
 };
 
-export function PhotoCard({ index, photo, draft, dirty, saving, onChange, onSave }: Props) {
+export function PhotoCard({ index, photo, draft, dirty, saving, onChange, onSave, onMarkup }: Props) {
   const updateDim = (i: number, patch: Partial<Dimension>) =>
     onChange({
       ...draft,
@@ -36,20 +38,32 @@ export function PhotoCard({ index, photo, draft, dirty, saving, onChange, onSave
         <span className="text-slate-500">{formatUkDateTime(photo.captured_at)}</span>
       </div>
 
-      <a href={`/api/photos/${photo.id}`} target="_blank" rel="noreferrer">
+      <a href={photoUrl(photo)} target="_blank" rel="noreferrer">
         <img
-          src={`/api/photos/${photo.id}`}
+          src={photoUrl(photo)}
           alt={draft.notes || `Site photo ${index + 1}`}
           loading="lazy"
           className="max-h-80 w-full rounded-md bg-slate-100 object-contain"
         />
       </a>
 
-      {photo.latitude != null && photo.longitude != null && (
+      <div className="flex items-center justify-between gap-2">
         <p className="text-xs text-slate-500">
-          📍 {photo.latitude.toFixed(5)}, {photo.longitude.toFixed(5)}
+          {photo.latitude != null && photo.longitude != null
+            ? `📍 ${photo.latitude.toFixed(5)}, ${photo.longitude.toFixed(5)}`
+            : "No location"}
+          {photo.markup.length > 0 && (
+            <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 font-medium text-red-700">Marked up</span>
+          )}
         </p>
-      )}
+        <button
+          type="button"
+          onClick={onMarkup}
+          className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700"
+        >
+          ✏️ {photo.markup.length > 0 ? "Edit markup" : "Mark up"}
+        </button>
+      </div>
 
       <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
         Description

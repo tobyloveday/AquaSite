@@ -4,11 +4,12 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "opennextjs-cloudflare build --dangerouslyUseUnsupportedNextVersion",
     "start": "next start",
     "lint": "next lint",
-    "cf:build": "opennextjs-cloudflare build --dangerouslyUseUnsupportedNextVersion",
-    "deploy": "npm run cf:build && wrangler deploy"
+    "cf:build": "npm run build",
+    "deploy": "npm run build && wrangler deploy",
+    "build:next": "next build"
   },
   "dependencies": {
     "docx": "^9.18.0",

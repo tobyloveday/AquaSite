@@ -26,8 +26,8 @@ Then open http://localhost:3000 in your browser.
 
 Runs on **Cloudflare Workers** (free plan), built by Cloudflare straight from this GitHub repo (Workers Builds):
 
-- Build command: `npm run cf:build`
-- Deploy command: `npx wrangler deploy`
+- Build command: `npm run build` (or `npm run cf:build`, the same thing). This runs the OpenNext build, which runs `next build` via `npm run build:next` (see `open-next.config.ts`)
+- Deploy command: `npx wrangler deploy` (previews: `npx wrangler preview`)
 
 Already set up on the Cloudflare account: D1 database `aquasite-db` (migrations applied), R2 bucket `aquasite-photos`, and the `SESSION_SECRET` secret.
 
@@ -35,7 +35,7 @@ For local dev, `SESSION_SECRET` comes from `.dev.vars` (not committed). Create i
 
 New database migrations: `npx wrangler d1 migrations apply aquasite-db --remote`.
 
-> `cf:build` passes `--dangerouslyUseUnsupportedNextVersion` because Next.js 15 is now out of support. Upgrade to Next.js 16 and drop the flag.
+> `build` passes `--dangerouslyUseUnsupportedNextVersion` because Next.js 15 is now out of support. Upgrade to Next.js 16 and drop the flag.
 
 ## Status
 
@@ -43,6 +43,7 @@ Working: login, projects, site visits, photo capture (online only), and the **si
 
 - Visit details: date, time on/off site, attendees, weather, purpose, site notes, actions
 - Per-photo description and dimensions
+- Photo markup: arrows, circles, boxes, freehand pen and text labels (`components/visit/markup-editor.tsx`, `lib/markup.ts`). The original is kept; the marked-up JPEG is stored alongside it and used in reports
 - Word (.docx) and PDF report built on the phone (`lib/report/`), shared via the phone's share sheet so users can email it to themselves
 
-Not yet built: photo markup, PDF documents saved for offline use on site, offline capture/sync, map view.
+Not yet built: PDF documents saved for offline use on site, offline capture/sync, map view.

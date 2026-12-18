@@ -12,6 +12,8 @@ import {
 import { DetailsForm } from "@/components/visit/details-form";
 import { PhotoCard, type PhotoDraft } from "@/components/visit/photo-card";
 import { ReportPanel } from "@/components/visit/report-panel";
+import { MarkupEditor } from "@/components/visit/markup-editor";
+import type { Shape } from "@/lib/markup";
 import { Card } from "@/components/visit/fields";
 
 function detailsOf(v: FullVisit): VisitDetails {
@@ -64,6 +66,7 @@ export default function VisitPage({
   const [drafts, setDrafts] = useState<Record<string, PhotoDraft>>({});
   const [savingPhotos, setSavingPhotos] = useState<Record<string, boolean>>({});
 
+  const [markupPhotoId, setMarkupPhotoId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -193,6 +196,15 @@ export default function VisitPage({
     }
   }
 
+  function onMarkupSaved(id: string, markup: Shape[], version: string) {
+    setVisit((v) =>
+      v
+        ? { ...v, photos: v.photos.map((p) => (p.id === id ? { ...p, markup, markup_version: version } : p)) }
+        : v
+    );
+    setMarkupPhotoId(null);
+  }
+
   async function handleCapture(event: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
@@ -261,6 +273,8 @@ export default function VisitPage({
   if (!visit || !details) {
     return <main className="mx-auto max-w-2xl p-4 text-slate-500">Loading…</main>;
   }
+
+  const markupPhoto = visit.photos.find((p) => p.id === markupPhotoId) ?? null;
 
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-5 p-4 pb-16">
@@ -333,6 +347,7 @@ export default function VisitPage({
                 saving={!!savingPhotos[photo.id]}
                 onChange={(next) => setDrafts((d) => ({ ...d, [photo.id]: next }))}
                 onSave={() => void savePhoto(photo.id)}
+                onMarkup={() => setMarkupPhotoId(photo.id)}
               />
             ))}
           </ul>
@@ -350,6 +365,16 @@ export default function VisitPage({
       )}
 
       <ReportPanel prepare={saveAll} />
+
+      {markupPhoto && (
+        <MarkupEditor
+          key={markupPhoto.id}
+          photo={markupPhoto}
+          index={visit.photos.indexOf(markupPhoto)}
+          onClose={() => setMarkupPhotoId(null)}
+          onSaved={(markup, version) => onMarkupSaved(markupPhoto.id, markup, version)}
+        />
+      )}
     </main>
   );
 }
