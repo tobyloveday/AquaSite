@@ -21,11 +21,5 @@
 			// Create before deploying: npx wrangler r2 bucket create aquasite-photos
 			"bucket_name": "aquasite-photos"
 		}
-	],
-	"vars": {
-		// Dev-only placeholder so `npm run dev` and local D1 testing work out
-		// of the box. Before deploying for real, override it with a proper
-		// secret: npx wrangler secret put SESSION_SECRET
-		"SESSION_SECRET": "dev-only-insecure-secret-change-me"
-	}
+	]
 }
