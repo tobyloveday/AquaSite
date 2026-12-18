@@ -18,18 +18,22 @@ export async function GET(
 
   const photo = await db
     .prepare(
-      `SELECT photos.r2_object_key FROM photos
+      `SELECT photos.r2_object_key, photos.annotated_r2_key FROM photos
        JOIN projects ON projects.id = photos.project_id
        WHERE photos.id = ? AND projects.org_id = ?`
     )
     .bind(id, session.orgId)
-    .first<{ r2_object_key: string }>();
+    .first<{ r2_object_key: string; annotated_r2_key: string | null }>();
   if (!photo) {
     return NextResponse.json({ error: "Photo not found." }, { status: 404 });
   }
 
+  // Serves the marked-up copy when there is one, unless ?original=1.
+  const wantOriginal = request.nextUrl.searchParams.get("original") === "1";
+  const key = !wantOriginal && photo.annotated_r2_key ? photo.annotated_r2_key : photo.r2_object_key;
+
   const bucket = await getPhotosBucket();
-  const object = await bucket.get(photo.r2_object_key);
+  const object = await bucket.get(key);
   if (!object) {
     return NextResponse.json({ error: "Photo file missing." }, { status: 404 });
   }
@@ -37,6 +41,7 @@ export async function GET(
   return new NextResponse(object.body as unknown as BodyInit, {
     headers: {
       "Content-Type": object.httpMetadata?.contentType ?? "image/jpeg",
+      // Callers add ?v=<markup version>, so a changed image gets a new URL.
       "Cache-Control": "private, max-age=86400",
     },
   });

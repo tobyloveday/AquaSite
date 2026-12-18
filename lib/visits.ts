@@ -5,6 +5,7 @@ import {
   parseJsonList,
   type FullVisit,
 } from "@/lib/site-notes";
+import { parseShapes } from "@/lib/markup";
 
 type VisitRow = {
   id: string;
@@ -33,6 +34,8 @@ type PhotoRow = {
   notes: string | null;
   captured_at: string;
   dimensions_json: string | null;
+  annotations_json: string | null;
+  annotated_at: string | null;
 };
 
 // Returns the visit only if it belongs to a project in the caller's organisation.
@@ -73,7 +76,8 @@ export async function loadFullVisit(
 
   const { results } = await db
     .prepare(
-      `SELECT id, latitude, longitude, notes, captured_at, dimensions_json
+      `SELECT id, latitude, longitude, notes, captured_at, dimensions_json,
+              annotations_json, annotated_at
        FROM photos WHERE visit_id = ? ORDER BY captured_at ASC`
     )
     .bind(visitId)
@@ -107,6 +111,8 @@ export async function loadFullVisit(
       notes: p.notes ?? "",
       captured_at: p.captured_at,
       dimensions: parseJsonList(p.dimensions_json, cleanDimensions),
+      markup: parseShapes(p.annotations_json),
+      markup_version: p.annotated_at ?? "",
     })),
   };
 }

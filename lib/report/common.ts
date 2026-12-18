@@ -5,6 +5,7 @@ import {
   formatUkDate,
   formatUkDateTime,
   formatUkTime,
+  photoUrl,
   type FullVisit,
   type VisitPhoto,
 } from "@/lib/site-notes";
@@ -23,9 +24,13 @@ const JPEG_QUALITY = 0.8;
 // Fetches a photo and re-encodes it as a downscaled JPEG, so reports stay small
 // enough to email and HEIC/PNG originals still embed. Returns null if the
 // browser can't decode the image.
-export async function loadReportImage(photoId: string): Promise<ReportImage | null> {
+export async function loadReportImage(
+  photo: Pick<VisitPhoto, "id" | "markup_version">
+): Promise<ReportImage | null> {
+  const photoId = photo.id;
   try {
-    const res = await fetch(`/api/photos/${photoId}`);
+    // The marked-up copy when there is one.
+    const res = await fetch(photoUrl(photo));
     if (!res.ok) return null;
     const blob = await res.blob();
 
@@ -74,7 +79,7 @@ export async function loadReportImages(
   let done = 0;
   // Sequential keeps memory use low on phones with many large photos.
   for (const photo of photos) {
-    const image = await loadReportImage(photo.id);
+    const image = await loadReportImage(photo);
     if (image) images.set(photo.id, image);
     done += 1;
     onProgress?.(done, photos.length);

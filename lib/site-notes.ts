@@ -1,6 +1,8 @@
 // Shared types and validation for site visit details, actions and photo
 // dimensions. Used by both the API routes and the browser.
 
+import type { Shape } from "@/lib/markup";
+
 export const DIMENSION_UNITS = ["mm", "m", "m2", "m3", ""] as const;
 export type DimensionUnit = (typeof DIMENSION_UNITS)[number];
 
@@ -41,7 +43,20 @@ export type VisitPhoto = {
   notes: string;
   captured_at: string;
   dimensions: Dimension[];
+  // Markup drawn on the photo (empty when none) and a version that changes on
+  // every save, used in image URLs so phones don't show a stale cached copy.
+  markup: Shape[];
+  markup_version: string;
 };
+
+// URL of the photo as it should appear (marked-up if there is markup).
+export function photoUrl(photo: Pick<VisitPhoto, "id" | "markup_version">, original = false): string {
+  const params = new URLSearchParams();
+  if (photo.markup_version) params.set("v", photo.markup_version);
+  if (original) params.set("original", "1");
+  const qs = params.toString();
+  return `/api/photos/${photo.id}${qs ? `?${qs}` : ""}`;
+}
 
 export type FullVisit = VisitDetails & {
   id: string;
