@@ -15,6 +15,7 @@ import { ReportPanel } from "@/components/visit/report-panel";
 import { MarkupEditor } from "@/components/visit/markup-editor";
 import type { Shape } from "@/lib/markup";
 import { Card } from "@/components/visit/fields";
+import { compressPhoto } from "@/lib/compress-photo";
 
 function detailsOf(v: FullVisit): VisitDetails {
   return {
@@ -219,8 +220,9 @@ export default function VisitPage({
     let failed = 0;
     for (const [i, file] of files.entries()) {
       setUploadStatus(files.length > 1 ? `Uploading ${i + 1} of ${files.length}…` : "Uploading…");
+      const photo = await compressPhoto(file);
       const formData = new FormData();
-      formData.append("photo", file);
+      formData.append("photo", photo);
       formData.append("clientId", crypto.randomUUID());
       formData.append("notes", "");
       // Camera shots are timestamped now; library photos keep their file date
