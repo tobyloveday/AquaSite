@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState, use as usePromise } from "react";
+import { useCallback, useEffect, useState, use as usePromise } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatUkDate, ukNowTime, ukToday, type ProjectInfo } from "@/lib/site-notes";
+import type { SiteLocation } from "@/lib/site-location-types";
+import { SiteLocationCard } from "@/components/map/site-location-card";
 
 type VisitSummary = {
   id: string;
@@ -22,21 +24,27 @@ export default function ProjectDetailPage({
   const { id: projectId } = usePromise(params);
   const router = useRouter();
 
-  const [project, setProject] = useState<ProjectInfo | null>(null);
+  const [project, setProject] = useState<(ProjectInfo & { site: SiteLocation | null }) | null>(null);
   const [visits, setVisits] = useState<VisitSummary[] | null>(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const loadProject = useCallback(
+    () =>
+      fetch(`/api/projects/${projectId}`)
+        .then((res) => (res.ok ? res.json() : Promise.reject()))
+        .then((data) => setProject(data.project))
+        .catch(() => setError("Could not load project.")),
+    [projectId]
+  );
+
   useEffect(() => {
-    fetch(`/api/projects/${projectId}`)
-      .then((res) => (res.ok ? res.json() : Promise.reject()))
-      .then((data) => setProject(data.project))
-      .catch(() => setError("Could not load project."));
+    loadProject();
     fetch(`/api/projects/${projectId}/visits`)
       .then((res) => (res.ok ? res.json() : Promise.reject()))
       .then((data) => setVisits(data.visits))
       .catch(() => setVisits([]));
-  }, [projectId]);
+  }, [projectId, loadProject]);
 
   async function startVisit() {
     setStarting(true);
@@ -94,6 +102,15 @@ export default function ProjectDetailPage({
       >
         {starting ? "Starting…" : "Start site visit"}
       </button>
+
+      {project && (
+        <SiteLocationCard
+          projectId={projectId}
+          title={`${project.project_code} — ${project.project_name}`}
+          site={project.site}
+          onChanged={loadProject}
+        />
+      )}
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold text-slate-900">Site visits</h2>

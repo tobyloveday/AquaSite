@@ -9,6 +9,9 @@ declare global {
     DB: D1Database;
     PHOTOS: R2Bucket;
     SESSION_SECRET: string;
+    // Optional: what3words API key (Cloudflare secret). Without it, sites get
+    // a grid reference but no what3words address.
+    W3W_API_KEY?: string;
   }
 }
 
