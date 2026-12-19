@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getSessionFromRequest } from "@/lib/auth";
+import { cleanProjectInput, PROJECT_CODE_TAKEN, PROJECT_FIELDS_REQUIRED } from "@/lib/projects";
 
 type ProjectRow = {
   id: string;
@@ -48,18 +49,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = await request.json().catch(() => null);
-  const projectCode = typeof body?.projectCode === "string" ? body.projectCode.trim() : "";
-  const projectName = typeof body?.projectName === "string" ? body.projectName.trim() : "";
-  const client = typeof body?.client === "string" ? body.client.trim() : "";
-  const location = typeof body?.location === "string" ? body.location.trim() : "";
-
-  if (!projectCode || !projectName || !client || !location) {
-    return NextResponse.json(
-      { error: "Project code, name, client and location are all required." },
-      { status: 400 }
-    );
+  const input = cleanProjectInput(await request.json().catch(() => null));
+  if (!input) {
+    return NextResponse.json({ error: PROJECT_FIELDS_REQUIRED }, { status: 400 });
   }
+  const { projectCode, projectName, client, location } = input;
 
   const db = await getDb();
 
@@ -69,7 +63,7 @@ export async function POST(request: NextRequest) {
     .first();
   if (existing) {
     return NextResponse.json(
-      { error: "A project with that code already exists." },
+      { error: PROJECT_CODE_TAKEN },
       { status: 409 }
     );
   }

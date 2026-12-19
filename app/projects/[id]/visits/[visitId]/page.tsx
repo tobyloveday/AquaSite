@@ -16,6 +16,8 @@ import { MarkupEditor } from "@/components/visit/markup-editor";
 import type { Shape } from "@/lib/markup";
 import { Card } from "@/components/visit/fields";
 import { compressPhoto } from "@/lib/compress-photo";
+import { firstName } from "@/lib/names";
+import { useRouter } from "next/navigation";
 
 function detailsOf(v: FullVisit): VisitDetails {
   return {
@@ -72,6 +74,8 @@ export default function VisitPage({
   const [uploading, setUploading] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const router = useRouter();
 
   // Latest state for use inside async callbacks.
   const visitRef = useRef(visit);
@@ -253,6 +257,25 @@ export default function VisitPage({
     if (failed) setError(`${failed} photo${failed === 1 ? "" : "s"} failed to upload. Please try again.`);
   }
 
+  async function deleteVisit() {
+    const photos = visit?.photos.length ?? 0;
+    const warning =
+      photos > 0
+        ? `Delete this site visit and its ${photos} photo${photos === 1 ? "" : "s"}? This can’t be undone.`
+        : "Delete this site visit? This can’t be undone.";
+    if (!window.confirm(warning)) return;
+    setDeleting(true);
+    setError(null);
+    const res = await fetch(`/api/visits/${visitId}`, { method: "DELETE" }).catch(() => null);
+    if (!res?.ok) {
+      const data = await res?.json().catch(() => null);
+      setError(data?.error ?? "Could not delete the visit.");
+      setDeleting(false);
+      return;
+    }
+    router.push(`/projects/${projectId}`);
+  }
+
   async function finishVisit() {
     if (!(await saveAll())) {
       setError("Couldn't save your changes, so the visit wasn't finished.");
@@ -296,7 +319,7 @@ export default function VisitPage({
       <div>
         <h1 className="text-2xl font-bold text-aqua">Site visit · {formatUkDate(visit.visit_date)}</h1>
         <p className="text-sm text-slate-600">
-          {visit.author_name} ·{" "}
+          Created by {firstName(visit.author_name)} ·{" "}
           {visit.ended_at
             ? `Finished ${formatUkDateTime(sqliteUtcToIso(visit.ended_at))}`
             : "In progress"}
@@ -386,6 +409,17 @@ export default function VisitPage({
       )}
 
       <ReportPanel prepare={saveAll} />
+
+      {visit.can_edit && (
+        <button
+          type="button"
+          onClick={() => void deleteVisit()}
+          disabled={deleting}
+          className="self-start rounded-md border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 disabled:opacity-50"
+        >
+          {deleting ? "Deleting…" : "🗑 Delete this visit"}
+        </button>
+      )}
 
       {markupPhoto && (
         <MarkupEditor

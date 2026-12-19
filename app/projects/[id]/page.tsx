@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState, use as usePromise } from "react";
+import { useCallback, useEffect, useState, use as usePromise, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatUkDate, ukNowTime, ukToday, type ProjectInfo } from "@/lib/site-notes";
 import type { SiteLocation } from "@/lib/site-location-types";
 import { SiteLocationCard } from "@/components/map/site-location-card";
+import { firstName } from "@/lib/names";
 
 type VisitSummary = {
   id: string;
@@ -28,6 +29,10 @@ export default function ProjectDetailPage({
   const [visits, setVisits] = useState<VisitSummary[] | null>(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({ projectCode: "", projectName: "", client: "", location: "" });
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
 
   const loadProject = useCallback(
     () =>
@@ -63,6 +68,53 @@ export default function ProjectDetailPage({
     router.push(`/projects/${projectId}/visits/${data.visit.id}`);
   }
 
+  function startEditing() {
+    if (!project) return;
+    setForm({
+      projectCode: project.project_code,
+      projectName: project.project_name,
+      client: project.client,
+      location: project.location,
+    });
+    setEditError(null);
+    setEditing(true);
+  }
+
+  async function saveProject(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setEditError(null);
+    const res = await fetch(`/api/projects/${projectId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(form),
+    }).catch(() => null);
+    setSaving(false);
+    if (!res?.ok) {
+      const data = await res?.json().catch(() => null);
+      setEditError(data?.error ?? "Could not save the project.");
+      return;
+    }
+    setEditing(false);
+    await loadProject();
+  }
+
+  async function deleteProject() {
+    if (!project) return;
+    if (!window.confirm(`Delete project ${project.project_code} — ${project.project_name}? This can’t be undone.`)) {
+      return;
+    }
+    setEditError(null);
+    const res = await fetch(`/api/projects/${projectId}`, { method: "DELETE" }).catch(() => null);
+    if (!res?.ok) {
+      const data = await res?.json().catch(() => null);
+      setEditError(data?.error ?? "Could not delete the project.");
+      return;
+    }
+    router.push("/projects");
+    router.refresh();
+  }
+
   if (error && !project) {
     return (
       <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-4 p-4">
@@ -80,14 +132,66 @@ export default function ProjectDetailPage({
         ← Back to projects
       </Link>
 
-      {project ? (
-        <div>
-          <h1 className="text-2xl font-bold text-aqua">
-            {project.project_code} — {project.project_name}
-          </h1>
-          <p className="text-slate-600">
-            {project.client} · {project.location}
-          </p>
+      {project && editing ? (
+        <form
+          onSubmit={saveProject}
+          className="flex flex-col gap-3 rounded-md border border-slate-200 bg-white p-4"
+        >
+          <h1 className="text-lg font-semibold text-aqua">Edit project</h1>
+          {(
+            [
+              ["projectCode", "Project code"],
+              ["projectName", "Project name"],
+              ["client", "Client"],
+              ["location", "Location"],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key} className="flex flex-col gap-1 text-sm text-slate-700">
+              {label}
+              <input
+                type="text"
+                required
+                value={form[key]}
+                onChange={(event) => setForm((f) => ({ ...f, [key]: event.target.value }))}
+                className="rounded-md border border-slate-300 px-3 py-2"
+              />
+            </label>
+          ))}
+          {editError && <p className="text-sm text-red-600">{editError}</p>}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-md bg-aqua px-4 py-2 font-medium text-white disabled:opacity-50"
+            >
+              {saving ? "Saving…" : "Save"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              className="rounded-md border border-slate-300 px-4 py-2 font-medium text-slate-700"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : project ? (
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold text-aqua">
+              {project.project_code} — {project.project_name}
+            </h1>
+            <p className="text-slate-600">
+              {project.client} · {project.location}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={startEditing}
+            className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700"
+          >
+            ✏️ Edit
+          </button>
         </div>
       ) : (
         <p className="text-slate-500">Loading…</p>
@@ -131,7 +235,8 @@ export default function ProjectDetailPage({
                       {formatUkDate(v.visit_date ?? v.started_at.slice(0, 10))}
                     </p>
                     <p className="text-sm text-slate-600">
-                      {v.author_name} · {v.photo_count} photo{v.photo_count === 1 ? "" : "s"}
+                      Created by <strong className="font-medium text-slate-800">{firstName(v.author_name)}</strong> ·{" "}
+                      {v.photo_count} photo{v.photo_count === 1 ? "" : "s"}
                     </p>
                   </div>
                   <span
@@ -147,6 +252,25 @@ export default function ProjectDetailPage({
           </ul>
         )}
       </section>
+
+      {project && !editing && visits !== null && (
+        <section className="flex flex-col gap-2 border-t border-slate-200 pt-4">
+          {editError && <p className="text-sm text-red-600">{editError}</p>}
+          {visits.length === 0 ? (
+            <button
+              type="button"
+              onClick={() => void deleteProject()}
+              className="self-start rounded-md border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700"
+            >
+              🗑 Delete project
+            </button>
+          ) : (
+            <p className="text-xs text-slate-500">
+              To delete this project, delete its site visits first.
+            </p>
+          )}
+        </section>
+      )}
     </main>
   );
 }
