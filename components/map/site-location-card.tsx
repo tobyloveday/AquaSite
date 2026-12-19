@@ -66,10 +66,10 @@ export function SiteLocationCard({ projectId, title, site, onChanged }: Props) {
       setError(data?.error ?? "Couldn't save the location. Check your signal and try again.");
       return false;
     }
-    if (data?.w3wStatus === "no_key") {
-      setNotice("Location saved. what3words isn't switched on yet, so only the grid reference was added.");
-    } else if (data?.w3wStatus === "failed") {
-      setNotice("Location saved, but what3words couldn't be reached. Tap “Get what3words” to try again.");
+    // what3words is optional (only used if an API key is set up), so a missing
+    // key is silent. A failed lookup with a key set is worth mentioning.
+    if (data?.w3wStatus === "failed") {
+      setNotice("Location saved, but what3words couldn't be reached. Tap “Update to my location” to try again.");
     }
     await onChanged();
     return true;
@@ -119,15 +119,6 @@ export function SiteLocationCard({ projectId, title, site, onChanged }: Props) {
     setBusy(null);
   }
 
-  async function retryW3w() {
-    if (!site) return;
-    setError(null);
-    setNotice(null);
-    setBusy("w3w");
-    await save({ lat: site.lat, lng: site.lng, accuracy: site.accuracy_m ?? undefined });
-    setBusy(null);
-  }
-
   async function clearLocation() {
     if (!confirm("Remove this site's location? It will disappear from the site map.")) return;
     setBusy("clear");
@@ -164,32 +155,22 @@ export function SiteLocationCard({ projectId, title, site, onChanged }: Props) {
             <dd>
               {site.easting}, {site.northing}
             </dd>
-            <dt className="text-slate-500">what3words</dt>
-            <dd>
-              {site.w3w ? (
-                <a
-                  href={w3wUrl(site.w3w)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-semibold text-red-600 underline"
-                  data-testid="w3w"
-                >
-                  ///{site.w3w}
-                </a>
-              ) : (
-                <span className="text-slate-500">
-                  Not available{" "}
-                  <button
-                    type="button"
-                    onClick={retryW3w}
-                    disabled={busy !== null}
-                    className="text-xs text-aqua underline"
+            {site.w3w && (
+              <>
+                <dt className="text-slate-500">what3words</dt>
+                <dd>
+                  <a
+                    href={w3wUrl(site.w3w)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-red-600 underline"
+                    data-testid="w3w"
                   >
-                    {busy === "w3w" ? "Getting…" : "Get what3words"}
-                  </button>
-                </span>
-              )}
-            </dd>
+                    ///{site.w3w}
+                  </a>
+                </dd>
+              </>
+            )}
             <dt className="text-slate-500">Lat / long</dt>
             <dd>
               {site.lat.toFixed(6)}, {site.lng.toFixed(6)}
@@ -211,8 +192,8 @@ export function SiteLocationCard({ projectId, title, site, onChanged }: Props) {
         </>
       ) : (
         <p className="text-sm text-slate-600">
-          No location yet. When you’re on site, tap “Use my location”. It’ll add the grid reference and what3words
-          and put the site on the map.
+          No location yet. When you’re on site, tap “Use my location”. It’ll add the OS grid reference and put the
+          site on the map.
         </p>
       )}
 
