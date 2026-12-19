@@ -20,3 +20,27 @@
   font-weight: 700 800;
   font-display: swap;
 }
+
+/* Phones: the page must never be wider than the screen (no sideways
+   scrolling or pinching to fit). `clip` keeps sticky positioning working. */
+html,
+body {
+  overflow-x: clip;
+}
+
+img,
+svg,
+video,
+canvas {
+  max-width: 100%;
+}
+
+/* iPhones zoom in when a form box with text under 16px is tapped, and stay
+   zoomed. Keep every box at 16px or more on small screens. */
+@media (max-width: 640px) {
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+}

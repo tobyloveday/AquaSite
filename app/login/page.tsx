@@ -34,7 +34,7 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-8">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-4 sm:p-8">
       <img src="/brand/logo.png" alt="Aqua Consultants" className="w-64" />
       <h1 className="text-xl font-semibold text-aqua">Log in to AquaSite</h1>
       <form onSubmit={handleSubmit} className="flex w-full max-w-sm flex-col gap-4">

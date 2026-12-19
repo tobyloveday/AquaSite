@@ -13,7 +13,7 @@ export default async function DashboardPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-8 text-center">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-4 sm:p-8 text-center">
       <img src="/brand/logo.png" alt="Aqua Consultants" className="mb-2 w-56" />
       <h1 className="text-2xl font-bold text-aqua">Welcome, {session.name}</h1>
       <p className="text-slate-600">
