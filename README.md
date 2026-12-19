@@ -47,6 +47,7 @@ Working: login, projects, site visits, photo capture (online only; photos are re
 - Photo markup: arrows, circles, boxes, freehand pen and text labels (`components/visit/markup-editor.tsx`, `lib/markup.ts`). The original is kept; the marked-up JPEG is stored alongside it and used in reports
 - Word (.docx) and PDF report built on the phone (`lib/report/`), shared via the phone's share sheet so users can email it to themselves. Styled to the Aqua Consultants report template (`lib/brand.ts`, `public/brand/`, Poppins in `public/fonts/`, OFL licence)
 - Export all photos as a .zip (full-size originals, marked-up copies and a photo log CSV), `lib/report/photos-zip.ts`
+- Site map (`/map`): every project with a site location, on OpenStreetMap via Leaflet. Each project's location is set from the phone's GPS or a typed OS grid reference; the grid reference is worked out locally (`lib/osgb.ts`) and the what3words address is looked up when the `W3W_API_KEY` Cloudflare secret is set (`lib/site-location.ts`)
 - Team logins: admins add people on `/team`, which issues a one-time temporary password; users must set their own on first login (`/account`). Admins can reset passwords, change roles and disable logins (disabling or a role change takes effect immediately for all API calls)
 - Permissions: everyone in the organisation can view every visit, create its report and export its photos; only the person who started a visit, or an admin or manager, can change it (`canEditVisit` in `lib/visits.ts`, enforced in every edit route)
 
