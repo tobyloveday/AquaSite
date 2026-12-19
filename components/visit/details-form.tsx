@@ -32,9 +32,11 @@ type Props = {
   dirty: boolean;
   saving: boolean;
   onSave: () => void;
+  // Someone else's visit: shown for reference, not editable.
+  readOnly?: boolean;
 };
 
-export function DetailsForm({ value, onChange, dirty, saving, onSave }: Props) {
+export function DetailsForm({ value, onChange, dirty, saving, onSave, readOnly = false }: Props) {
   const set = <K extends keyof VisitDetails>(key: K, v: VisitDetails[K]) =>
     onChange({ ...value, [key]: v });
 
@@ -66,12 +68,16 @@ export function DetailsForm({ value, onChange, dirty, saving, onSave }: Props) {
   }
 
   const micFor = (id: string, apply: (current: VisitDetails, text: string) => VisitDetails) =>
-    dictation.supported ? (
+    dictation.supported && !readOnly ? (
       <MicButton active={dictation.activeId === id} onClick={() => toggleMic(id, apply)} />
     ) : null;
 
   return (
-    <Card title="Visit details" right={<SaveButton dirty={dirty} saving={saving} onClick={onSave} />}>
+    <Card
+      title="Visit details"
+      right={readOnly ? undefined : <SaveButton dirty={dirty} saving={saving} onClick={onSave} />}
+    >
+      <fieldset disabled={readOnly} className="contents">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field label="Visit date">
           <input
@@ -130,9 +136,11 @@ export function DetailsForm({ value, onChange, dirty, saving, onSave }: Props) {
       <div className="flex flex-col gap-2">
         <div className="flex items-baseline justify-between gap-2">
           <p className="text-sm font-semibold text-slate-800">Site notes</p>
-          <p className="text-xs text-slate-500">
-            {dictation.supported ? "Tap 🎤 to speak your notes" : "Use your keyboard’s 🎤 to dictate"}
-          </p>
+          {!readOnly && (
+            <p className="text-xs text-slate-500">
+              {dictation.supported ? "Tap 🎤 to speak your notes" : "Use your keyboard’s 🎤 to dictate"}
+            </p>
+          )}
         </div>
         {dictation.error && <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-800">{dictation.error}</p>}
 
@@ -200,11 +208,14 @@ export function DetailsForm({ value, onChange, dirty, saving, onSave }: Props) {
         )}
       </div>
 
-      <ActionsEditor actions={value.actions} onChange={(actions) => set("actions", actions)} />
+      <ActionsEditor actions={value.actions} onChange={(actions) => set("actions", actions)} readOnly={readOnly} />
+      </fieldset>
 
-      <div className="flex justify-end">
-        <SaveButton dirty={dirty} saving={saving} onClick={onSave} label="Save details" />
-      </div>
+      {!readOnly && (
+        <div className="flex justify-end">
+          <SaveButton dirty={dirty} saving={saving} onClick={onSave} label="Save details" />
+        </div>
+      )}
     </Card>
   );
 }
@@ -267,7 +278,15 @@ function PurposeField({ value, onChange }: { value: string; onChange: (v: string
   );
 }
 
-function ActionsEditor({ actions, onChange }: { actions: Action[]; onChange: (a: Action[]) => void }) {
+function ActionsEditor({
+  actions,
+  onChange,
+  readOnly,
+}: {
+  actions: Action[];
+  onChange: (a: Action[]) => void;
+  readOnly: boolean;
+}) {
   const update = (i: number, patch: Partial<Action>) =>
     onChange(actions.map((a, idx) => (idx === i ? { ...a, ...patch } : a)));
 
@@ -302,24 +321,30 @@ function ActionsEditor({ actions, onChange }: { actions: Action[]; onChange: (a:
               onChange={(e) => update(i, { due: e.target.value })}
               className={`${inputClass} w-auto`}
             />
-            <button
-              type="button"
-              onClick={() => onChange(actions.filter((_, idx) => idx !== i))}
-              className="rounded-md px-2 py-2 text-sm text-red-600"
-            >
-              Remove
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => onChange(actions.filter((_, idx) => idx !== i))}
+                className="rounded-md px-2 py-2 text-sm text-red-600"
+              >
+                Remove
+              </button>
+            )}
           </div>
         </div>
       ))}
-      <button
-        type="button"
-        onClick={() => onChange([...actions, { description: "", owner: "", due: "" }])}
-        className="w-fit rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700"
-      >
-        + Add action
-      </button>
-      <p className="text-xs text-slate-500">Actions with no description are left out when saved.</p>
+      {!readOnly && (
+        <>
+          <button
+            type="button"
+            onClick={() => onChange([...actions, { description: "", owner: "", due: "" }])}
+            className="w-fit rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700"
+          >
+            + Add action
+          </button>
+          <p className="text-xs text-slate-500">Actions with no description are left out when saved.</p>
+        </>
+      )}
     </div>
   );
 }

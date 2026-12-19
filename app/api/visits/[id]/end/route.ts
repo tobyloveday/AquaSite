@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getSessionFromRequest } from "@/lib/auth";
-import { findVisitInOrg } from "@/lib/visits";
+import { findVisitForEdit } from "@/lib/visits";
 import { cleanTime, ukNowTime } from "@/lib/site-notes";
 
 export async function POST(
@@ -16,9 +16,8 @@ export async function POST(
   const { id } = await params;
   const db = await getDb();
 
-  if (!(await findVisitInOrg(db, id, session.orgId))) {
-    return NextResponse.json({ error: "Visit not found." }, { status: 404 });
-  }
+  const check = await findVisitForEdit(db, id, session);
+  if (!check.ok) return NextResponse.json({ error: check.error }, { status: check.status });
 
   const body = await request.json().catch(() => null);
   const timeOff = cleanTime(body?.timeOff) || ukNowTime();

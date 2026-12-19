@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getPhotosBucket } from "@/lib/storage";
 import { getSessionFromRequest } from "@/lib/auth";
+import { findPhotoForEdit } from "@/lib/visits";
 import { cleanDimensions, MAX_PHOTO_NOTES } from "@/lib/site-notes";
 
 export async function GET(
@@ -59,17 +60,8 @@ export async function PATCH(
   const { id } = await params;
   const db = await getDb();
 
-  const photo = await db
-    .prepare(
-      `SELECT photos.id FROM photos
-       JOIN projects ON projects.id = photos.project_id
-       WHERE photos.id = ? AND projects.org_id = ?`
-    )
-    .bind(id, session.orgId)
-    .first();
-  if (!photo) {
-    return NextResponse.json({ error: "Photo not found." }, { status: 404 });
-  }
+  const check = await findPhotoForEdit(db, id, session);
+  if (!check.ok) return NextResponse.json({ error: check.error }, { status: check.status });
 
   const body = await request.json().catch(() => null);
   const notes = typeof body?.notes === "string" ? body.notes.slice(0, MAX_PHOTO_NOTES) : "";

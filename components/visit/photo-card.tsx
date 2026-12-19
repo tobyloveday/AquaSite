@@ -22,9 +22,21 @@ type Props = {
   onChange: (next: PhotoDraft) => void;
   onSave: () => void;
   onMarkup: () => void;
+  // Someone else's visit: shown for reference, not editable.
+  readOnly?: boolean;
 };
 
-export function PhotoCard({ index, photo, draft, dirty, saving, onChange, onSave, onMarkup }: Props) {
+export function PhotoCard({
+  index,
+  photo,
+  draft,
+  dirty,
+  saving,
+  onChange,
+  onSave,
+  onMarkup,
+  readOnly = false,
+}: Props) {
   const updateDim = (i: number, patch: Partial<Dimension>) =>
     onChange({
       ...draft,
@@ -56,15 +68,18 @@ export function PhotoCard({ index, photo, draft, dirty, saving, onChange, onSave
             <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 font-medium text-red-700">Marked up</span>
           )}
         </p>
-        <button
-          type="button"
-          onClick={onMarkup}
-          className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700"
-        >
-          ✏️ {photo.markup.length > 0 ? "Edit markup" : "Mark up"}
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={onMarkup}
+            className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700"
+          >
+            ✏️ {photo.markup.length > 0 ? "Edit markup" : "Mark up"}
+          </button>
+        )}
       </div>
 
+      <fieldset disabled={readOnly} className="contents">
       <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
         Description
         <textarea
@@ -107,32 +122,40 @@ export function PhotoCard({ index, photo, draft, dirty, saving, onChange, onSave
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              aria-label="Remove dimension"
-              onClick={() =>
-                onChange({ ...draft, dimensions: draft.dimensions.filter((_, idx) => idx !== i) })
-              }
-              className="rounded-md py-2 text-sm text-red-600"
-            >
-              ✕
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                aria-label="Remove dimension"
+                onClick={() =>
+                  onChange({ ...draft, dimensions: draft.dimensions.filter((_, idx) => idx !== i) })
+                }
+                className="rounded-md py-2 text-sm text-red-600"
+              >
+                ✕
+              </button>
+            )}
           </div>
         ))}
-        <button
-          type="button"
-          onClick={() =>
-            onChange({ ...draft, dimensions: [...draft.dimensions, { label: "", value: "", unit: "m" }] })
-          }
-          className="w-fit rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700"
-        >
-          + Add dimension
-        </button>
+        {readOnly && draft.dimensions.length === 0 && <p className="text-sm text-slate-500">None</p>}
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={() =>
+              onChange({ ...draft, dimensions: [...draft.dimensions, { label: "", value: "", unit: "m" }] })
+            }
+            className="w-fit rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700"
+          >
+            + Add dimension
+          </button>
+        )}
       </div>
+      </fieldset>
 
-      <div className="flex justify-end">
-        <SaveButton dirty={dirty} saving={saving} onClick={onSave} />
-      </div>
+      {!readOnly && (
+        <div className="flex justify-end">
+          <SaveButton dirty={dirty} saving={saving} onClick={onSave} />
+        </div>
+      )}
     </li>
   );
 }
