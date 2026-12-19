@@ -6,6 +6,7 @@
 import { useEffect, useRef } from "react";
 import "leaflet/dist/leaflet.css";
 import type { Map as LeafletMap, LayerGroup } from "leaflet";
+import { removeMapSafely } from "@/lib/leaflet-safe";
 
 export type MapMarker = {
   id: string;
@@ -67,7 +68,7 @@ export function SiteMap({ markers, focusId, className, singleZoom = 15 }: Props)
     })();
     return () => {
       cancelled = true;
-      mapRef.current?.remove();
+      if (mapRef.current) removeMapSafely(mapRef.current);
       mapRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

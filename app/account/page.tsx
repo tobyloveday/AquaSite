@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import Link from "next/link";
+import LogoutButton from "@/components/logout-button";
 import { useRouter, useSearchParams } from "next/navigation";
 import { inputClass } from "@/components/visit/fields";
 
@@ -42,7 +42,7 @@ function AccountForm() {
     <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-5 p-6">
       <img src="/brand/logo.png" alt="Aqua Consultants" className="w-48" />
       <h1 className="text-xl font-semibold text-aqua">
-        {first ? "Set your own password" : "Change password"}
+        {first ? "Set your own password" : "Account · change password"}
       </h1>
       {first && (
         <p className="text-sm text-slate-600">
@@ -74,9 +74,9 @@ function AccountForm() {
         </button>
       </form>
       {!first && (
-        <Link href="/dashboard" className="text-sm text-aqua underline">
-          Back to dashboard
-        </Link>
+        <div className="border-t border-slate-200 pt-4">
+          <LogoutButton />
+        </div>
       )}
     </main>
   );
