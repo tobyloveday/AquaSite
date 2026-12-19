@@ -137,17 +137,17 @@ export const SESSION_COOKIE = {
   maxAgeSeconds: SESSION_DURATION_MS / 1000,
 };
 
-// Used by every API route. Also checks the account hasn't been disabled since
-// the session cookie was issued, so removing someone takes effect at once.
+// Used by every API route. Re-reads the account so that disabling someone or
+// changing their role takes effect at once, not when their cookie expires.
 export async function getSessionFromRequest(request: NextRequest): Promise<SessionUser | null> {
   const session = await verifySessionCookieValue(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   if (!session) return null;
   const { env } = await getCloudflareContext({ async: true });
-  const row = await env.DB.prepare("SELECT disabled FROM users WHERE id = ?")
+  const row = await env.DB.prepare("SELECT disabled, role FROM users WHERE id = ?")
     .bind(session.id)
-    .first<{ disabled: number }>();
+    .first<{ disabled: number; role: SessionUser["role"] }>();
   if (!row || row.disabled) return null;
-  return session;
+  return { ...session, role: row.role };
 }
 
 // Readable temporary password (no 0/O, 1/l/I), e.g. "kd7-Xmp4-tq9R".

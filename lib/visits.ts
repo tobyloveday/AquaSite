@@ -7,10 +7,58 @@ import {
   type FullVisit,
 } from "@/lib/site-notes";
 import { parseShapes } from "@/lib/markup";
+import type { SessionUser } from "@/lib/auth";
+
+// Everyone in the organisation can view every visit; only the person who
+// started it, or an admin or manager, can change it.
+export function canEditVisit(viewer: Pick<SessionUser, "id" | "role">, ownerId: string): boolean {
+  return viewer.id === ownerId || viewer.role === "admin" || viewer.role === "manager";
+}
+
+export type EditCheck<T> = { ok: true; value: T } | { ok: false; status: 403 | 404; error: string };
+
+export const NOT_YOURS =
+  "Only the person who did this visit, or an admin or manager, can change it.";
+
+// For routes that change a visit: finds it in the caller's organisation and
+// checks they may edit it.
+export async function findVisitForEdit(
+  db: D1Database,
+  visitId: string,
+  viewer: Pick<SessionUser, "id" | "role" | "orgId">
+): Promise<EditCheck<{ id: string; project_id: string }>> {
+  const visit = await findVisitInOrg(db, visitId, viewer.orgId);
+  if (!visit) return { ok: false, status: 404, error: "Visit not found." };
+  if (!canEditVisit(viewer, visit.user_id)) return { ok: false, status: 403, error: NOT_YOURS };
+  return { ok: true, value: visit };
+}
+
+// Same check for routes that change a photo (via the visit it belongs to).
+export async function findPhotoForEdit<T extends Record<string, unknown>>(
+  db: D1Database,
+  photoId: string,
+  viewer: Pick<SessionUser, "id" | "role" | "orgId">,
+  extraColumns = ""
+): Promise<EditCheck<T & { id: string; project_id: string }>> {
+  const row = await db
+    .prepare(
+      `SELECT photos.id, photos.project_id, site_visits.user_id AS owner_id${extraColumns ? `, ${extraColumns}` : ""}
+       FROM photos
+       JOIN projects ON projects.id = photos.project_id
+       JOIN site_visits ON site_visits.id = photos.visit_id
+       WHERE photos.id = ? AND projects.org_id = ?`
+    )
+    .bind(photoId, viewer.orgId)
+    .first<T & { id: string; project_id: string; owner_id: string }>();
+  if (!row) return { ok: false, status: 404, error: "Photo not found." };
+  if (!canEditVisit(viewer, row.owner_id)) return { ok: false, status: 403, error: NOT_YOURS };
+  return { ok: true, value: row };
+}
 
 type VisitRow = {
   id: string;
   project_id: string;
+  user_id: string;
   started_at: string;
   ended_at: string | null;
   visit_date: string | null;
@@ -45,25 +93,25 @@ export async function findVisitInOrg(
   db: D1Database,
   visitId: string,
   orgId: string
-): Promise<{ id: string; project_id: string } | null> {
+): Promise<{ id: string; project_id: string; user_id: string } | null> {
   return db
     .prepare(
-      `SELECT site_visits.id, site_visits.project_id FROM site_visits
+      `SELECT site_visits.id, site_visits.project_id, site_visits.user_id FROM site_visits
        JOIN projects ON projects.id = site_visits.project_id
        WHERE site_visits.id = ? AND projects.org_id = ?`
     )
     .bind(visitId, orgId)
-    .first<{ id: string; project_id: string }>();
+    .first<{ id: string; project_id: string; user_id: string }>();
 }
 
 export async function loadFullVisit(
   db: D1Database,
   visitId: string,
-  orgId: string
+  viewer: Pick<SessionUser, "id" | "role" | "orgId">
 ): Promise<FullVisit | null> {
   const row = await db
     .prepare(
-      `SELECT v.id, v.project_id, v.started_at, v.ended_at, v.visit_date, v.time_on, v.time_off,
+      `SELECT v.id, v.project_id, v.user_id, v.started_at, v.ended_at, v.visit_date, v.time_on, v.time_off,
               v.attendees, v.weather, v.purpose, v.general_notes, v.notes_json, v.actions_json,
               u.name AS author_name,
               p.project_code, p.project_name, p.client, p.location
@@ -72,7 +120,7 @@ export async function loadFullVisit(
        JOIN users u ON u.id = v.user_id
        WHERE v.id = ? AND p.org_id = ?`
     )
-    .bind(visitId, orgId)
+    .bind(visitId, viewer.orgId)
     .first<VisitRow>();
   if (!row) return null;
 
@@ -89,6 +137,7 @@ export async function loadFullVisit(
     id: row.id,
     project_id: row.project_id,
     author_name: row.author_name,
+    can_edit: canEditVisit(viewer, row.user_id),
     started_at: row.started_at,
     ended_at: row.ended_at,
     visit_date: row.visit_date ?? row.started_at.slice(0, 10),

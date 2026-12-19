@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { getPhotosBucket } from "@/lib/storage";
 import { getSessionFromRequest } from "@/lib/auth";
 import { cleanShapes } from "@/lib/markup";
+import { findPhotoForEdit } from "@/lib/visits";
 
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 
@@ -12,15 +13,14 @@ async function findPhoto(request: NextRequest, id: string) {
   const session = await getSessionFromRequest(request);
   if (!session) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
   const db = await getDb();
-  const photo = await db
-    .prepare(
-      `SELECT photos.id, photos.project_id, photos.annotated_r2_key FROM photos
-       JOIN projects ON projects.id = photos.project_id
-       WHERE photos.id = ? AND projects.org_id = ?`
-    )
-    .bind(id, session.orgId)
-    .first<PhotoRow>();
-  if (!photo) return { error: NextResponse.json({ error: "Photo not found." }, { status: 404 }) };
+  const check = await findPhotoForEdit<{ annotated_r2_key: string | null }>(
+    db,
+    id,
+    session,
+    "photos.annotated_r2_key"
+  );
+  if (!check.ok) return { error: NextResponse.json({ error: check.error }, { status: check.status }) };
+  const photo: PhotoRow = check.value;
   return { db, photo };
 }
 

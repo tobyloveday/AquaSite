@@ -187,6 +187,14 @@ export default function VisitPage({
   }
 
   async function saveAll(): Promise<FullVisit | null> {
+    // Someone else's visit: nothing to save, just use the latest copy.
+    if (visit && !visit.can_edit) {
+      try {
+        return await reload();
+      } catch {
+        return null;
+      }
+    }
     if (detailsDirty && !(await saveDetails())) return null;
     for (const p of visit?.photos ?? []) {
       if (photoDirty(p.id) && !(await savePhoto(p.id))) return null;
@@ -295,6 +303,14 @@ export default function VisitPage({
         </p>
       </div>
 
+      {!visit.can_edit && (
+        <p className="rounded-md border border-aqua-blue/40 bg-aqua-light/40 p-3 text-sm text-slate-700">
+          👁 This is <strong>{visit.author_name}</strong>’s visit, so it’s view only. You can still
+          create the report and export the photos. Only {visit.author_name}, or an admin or manager,
+          can change it.
+        </p>
+      )}
+
       {error && (
         <p className="rounded-md bg-red-50 p-3 text-sm text-red-700" role="alert">
           {error}
@@ -307,10 +323,11 @@ export default function VisitPage({
         dirty={detailsDirty}
         saving={savingDetails}
         onSave={() => void saveDetails()}
+        readOnly={!visit.can_edit}
       />
 
       <Card title={`Photos (${visit.photos.length})`}>
-        <div className="flex flex-wrap gap-2">
+        {visit.can_edit && <div className="flex flex-wrap gap-2">
           <label className="cursor-pointer rounded-md bg-aqua px-4 py-2 font-medium text-white">
             {uploading ? "Uploading…" : "📷 Take photo"}
             <input
@@ -333,7 +350,7 @@ export default function VisitPage({
               className="hidden"
             />
           </label>
-        </div>
+        </div>}
         {uploadStatus && <p className="text-sm text-slate-500">{uploadStatus}</p>}
 
         {visit.photos.length === 0 ? (
@@ -351,13 +368,14 @@ export default function VisitPage({
                 onChange={(next) => setDrafts((d) => ({ ...d, [photo.id]: next }))}
                 onSave={() => void savePhoto(photo.id)}
                 onMarkup={() => setMarkupPhotoId(photo.id)}
+                readOnly={!visit.can_edit}
               />
             ))}
           </ul>
         )}
       </Card>
 
-      {!visit.ended_at && (
+      {!visit.ended_at && visit.can_edit && (
         <button
           type="button"
           onClick={() => void finishVisit()}

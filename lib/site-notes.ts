@@ -101,6 +101,8 @@ export type FullVisit = VisitDetails & {
   id: string;
   project_id: string;
   author_name: string;
+  // Whether the person viewing may change this visit (see canEditVisit).
+  can_edit: boolean;
   started_at: string;
   ended_at: string | null;
   project: ProjectInfo;

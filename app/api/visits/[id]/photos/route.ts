@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getPhotosBucket } from "@/lib/storage";
 import { getSessionFromRequest } from "@/lib/auth";
+import { findVisitForEdit } from "@/lib/visits";
 
 const EXTENSION_BY_MIME: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -66,17 +67,9 @@ export async function POST(
   const { id: visitId } = await params;
   const db = await getDb();
 
-  const visit = await db
-    .prepare(
-      `SELECT site_visits.id, site_visits.project_id FROM site_visits
-       JOIN projects ON projects.id = site_visits.project_id
-       WHERE site_visits.id = ? AND projects.org_id = ?`
-    )
-    .bind(visitId, session.orgId)
-    .first<{ id: string; project_id: string }>();
-  if (!visit) {
-    return NextResponse.json({ error: "Visit not found." }, { status: 404 });
-  }
+  const check = await findVisitForEdit(db, visitId, session);
+  if (!check.ok) return NextResponse.json({ error: check.error }, { status: check.status });
+  const visit = check.value;
 
   const formData = await request.formData().catch(() => null);
   if (!formData) {

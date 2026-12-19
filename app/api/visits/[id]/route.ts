@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getSessionFromRequest } from "@/lib/auth";
-import { findVisitInOrg, loadFullVisit } from "@/lib/visits";
+import { findVisitForEdit, loadFullVisit } from "@/lib/visits";
 import { cleanVisitDetails } from "@/lib/site-notes";
 
 export async function GET(
@@ -14,7 +14,7 @@ export async function GET(
   }
 
   const { id } = await params;
-  const visit = await loadFullVisit(await getDb(), id, session.orgId);
+  const visit = await loadFullVisit(await getDb(), id, session);
   if (!visit) {
     return NextResponse.json({ error: "Visit not found." }, { status: 404 });
   }
@@ -32,9 +32,8 @@ export async function PATCH(
 
   const { id } = await params;
   const db = await getDb();
-  if (!(await findVisitInOrg(db, id, session.orgId))) {
-    return NextResponse.json({ error: "Visit not found." }, { status: 404 });
-  }
+  const check = await findVisitForEdit(db, id, session);
+  if (!check.ok) return NextResponse.json({ error: check.error }, { status: check.status });
 
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") {
@@ -66,5 +65,5 @@ export async function PATCH(
     )
     .run();
 
-  return NextResponse.json({ visit: await loadFullVisit(db, id, session.orgId) });
+  return NextResponse.json({ visit: await loadFullVisit(db, id, session) });
 }
