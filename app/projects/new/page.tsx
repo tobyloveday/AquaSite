@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ClientField } from "@/components/project/client-field";
-import { LocationField, type Gps } from "@/components/project/location-field";
+import { LocationField, type Pin } from "@/components/project/location-field";
 import { parseGridRef } from "@/lib/osgb";
 
 const fieldClass = "rounded-md border border-slate-300 px-3 py-2";
@@ -15,7 +15,7 @@ export default function NewProjectPage() {
   const [client, setClient] = useState("");
   const [otherClient, setOtherClient] = useState(false);
   const [location, setLocation] = useState("");
-  const [gps, setGps] = useState<Gps | null>(null);
+  const [pin, setPin] = useState<Pin | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -38,17 +38,13 @@ export default function NewProjectPage() {
     }
     const { project } = await res.json();
 
-    // Put the site on the map from the phone's GPS or a typed grid reference.
-    const pin = gps
-      ? { lat: gps.lat, lng: gps.lng, accuracy: gps.accuracy }
-      : parseGridRef(location)
-        ? { gridRef: location }
-        : null;
-    if (pin) {
+    // Put the site on the map from the pin (GPS or map) or a typed grid reference.
+    const body = pin ? pin : parseGridRef(location) ? { gridRef: location } : null;
+    if (body) {
       await fetch(`/api/projects/${project.id}/location`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(pin),
+        body: JSON.stringify(body),
       }).catch(() => null);
     }
 
@@ -90,10 +86,10 @@ export default function NewProjectPage() {
         />
         <LocationField
           value={location}
-          gps={gps}
+          pin={pin}
           onChange={(value, next) => {
             setLocation(value);
-            setGps(next);
+            setPin(next);
           }}
         />
         {error && <p className="text-sm text-red-600">{error}</p>}

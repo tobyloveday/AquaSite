@@ -61,7 +61,8 @@ export function resolveLocationInput(body: unknown): LocationInput {
   if (!onNationalGrid(grid.easting, grid.northing) || lat < 49 || lat > 61.5) {
     return { ok: false, error: "That location is outside Great Britain, so it has no OS grid reference." };
   }
-  const accuracy = Number(b.accuracy);
+  // No accuracy (e.g. a pin dropped on the map) is stored as null, not 0.
+  const accuracy = b.accuracy == null || b.accuracy === "" ? NaN : Number(b.accuracy);
   return { ok: true, lat, lng, ...grid, accuracy: Number.isFinite(accuracy) && accuracy >= 0 ? Math.round(accuracy) : null };
 }
 

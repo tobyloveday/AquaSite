@@ -8,6 +8,8 @@ import type { SiteLocation } from "@/lib/site-location-types";
 import { SiteLocationCard } from "@/components/map/site-location-card";
 import { firstName } from "@/lib/names";
 import { ClientField, clientState } from "@/components/project/client-field";
+import { LocationField, type Pin } from "@/components/project/location-field";
+import { parseGridRef } from "@/lib/osgb";
 
 type VisitSummary = {
   id: string;
@@ -33,6 +35,7 @@ export default function ProjectDetailPage({
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ projectCode: "", projectName: "", client: "", location: "" });
   const [otherClient, setOtherClient] = useState(false);
+  const [pin, setPin] = useState<Pin | null>(null);
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
@@ -79,6 +82,7 @@ export default function ProjectDetailPage({
       location: project.location,
     });
     setOtherClient(clientState(project.client).other);
+    setPin(project.site ? { lat: project.site.lat, lng: project.site.lng, accuracy: project.site.accuracy_m } : null);
     setEditError(null);
     setEditing(true);
   }
@@ -96,6 +100,25 @@ export default function ProjectDetailPage({
     if (!res?.ok) {
       const data = await res?.json().catch(() => null);
       setEditError(data?.error ?? "Could not save the project.");
+      return;
+    }
+
+    // Update the map pin if it changed: a new pin, a typed grid reference, or removed.
+    const old = project?.site ?? null;
+    const moved = pin && (!old || pin.lat !== old.lat || pin.lng !== old.lng);
+    const typedGrid = !pin && parseGridRef(form.location) ? { gridRef: form.location } : null;
+    const location = `/api/projects/${projectId}/location`;
+    const pinRes = moved
+      ? await fetch(location, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pin) })
+      : typedGrid
+        ? await fetch(location, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(typedGrid) })
+        : !pin && old
+          ? await fetch(location, { method: "DELETE" })
+          : null;
+    if (pinRes && !pinRes.ok) {
+      const data = await pinRes.json().catch(() => null);
+      setEditError(data?.error ?? "Saved, but the map pin couldn't be updated.");
+      await loadProject();
       return;
     }
     setEditing(false);
@@ -166,19 +189,14 @@ export default function ProjectDetailPage({
               setOtherClient(other);
             }}
           />
-          <label className="flex flex-col gap-1 text-sm text-slate-700">
-            Location
-            <input
-              type="text"
-              required
-              value={form.location}
-              onChange={(event) => setForm((f) => ({ ...f, location: event.target.value }))}
-              className="rounded-md border border-slate-300 px-3 py-2"
-            />
-            <span className="text-xs text-slate-500">
-              To move the pin on the map, use “Update to my location” in Site location below.
-            </span>
-          </label>
+          <LocationField
+            value={form.location}
+            pin={pin}
+            onChange={(location, next) => {
+              setForm((f) => ({ ...f, location }));
+              setPin(next);
+            }}
+          />
           {editError && <p className="text-sm text-red-600">{editError}</p>}
           <div className="flex flex-wrap gap-2">
             <button
@@ -229,12 +247,11 @@ export default function ProjectDetailPage({
         {starting ? "Starting…" : "Start site visit"}
       </button>
 
-      {project && (
+      {project?.site && !editing && (
         <SiteLocationCard
           projectId={projectId}
           title={`${project.project_code} — ${project.project_name}`}
           site={project.site}
-          onChanged={loadProject}
         />
       )}
 

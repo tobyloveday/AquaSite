@@ -1,12 +1,14 @@
 "use client";
 
+// Shows where a project's site is. The location is set when the project is
+// created, or changed with the project's Edit button, so there are no
+// controls to set it here.
+
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { formatUkDateTime } from "@/lib/site-notes";
 import { directionsUrl, w3wUrl, type SiteLocation } from "@/lib/site-location-types";
 import type { MapMarker } from "./site-map";
-import { inputClass } from "@/components/visit/fields";
-import { getPosition, positionErrorMessage, POOR_ACCURACY_M } from "@/lib/geolocation";
 
 const SiteMap = dynamic(() => import("./site-map").then((m) => m.SiteMap), {
   ssr: false,
@@ -16,96 +18,21 @@ const SiteMap = dynamic(() => import("./site-map").then((m) => m.SiteMap), {
 type Props = {
   projectId: string;
   title: string;
-  site: SiteLocation | null;
-  onChanged: () => Promise<void> | void;
+  site: SiteLocation;
 };
 
 // SQLite datetime('now') is UTC without a zone marker.
 const sqliteUtc = (v: string) => (v.includes("T") ? v : `${v.replace(" ", "T")}Z`);
 
-export function SiteLocationCard({ projectId, title, site, onChanged }: Props) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [gridOpen, setGridOpen] = useState(false);
-  const [gridRef, setGridRef] = useState("");
+export function SiteLocationCard({ projectId, title, site }: Props) {
   const [copied, setCopied] = useState(false);
 
   const markers: MapMarker[] = useMemo(
-    () =>
-      site
-        ? [{ id: projectId, lat: site.lat, lng: site.lng, title, popup: (el) => (el.textContent = title) }]
-        : [],
+    () => [{ id: projectId, lat: site.lat, lng: site.lng, title, popup: (el) => (el.textContent = title) }],
     [site, projectId, title]
   );
 
-  async function save(body: Record<string, unknown>) {
-    const res = await fetch(`/api/projects/${projectId}/location`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }).catch(() => null);
-    const data = await res?.json().catch(() => null);
-    if (!res?.ok) {
-      setError(data?.error ?? "Couldn't save the location. Check your signal and try again.");
-      return false;
-    }
-    // what3words is optional (only used if an API key is set up), so a missing
-    // key is silent. A failed lookup with a key set is worth mentioning.
-    if (data?.w3wStatus === "failed") {
-      setNotice("Location saved, but what3words couldn't be reached. Tap “Update to my location” to try again.");
-    }
-    await onChanged();
-    return true;
-  }
-
-  async function useMyLocation() {
-    setError(null);
-    setNotice(null);
-    if (site && !confirm("Replace the saved site location with where you are now?")) return;
-    setBusy("gps");
-    try {
-      const pos = await getPosition();
-      const accuracy = Math.round(pos.coords.accuracy);
-      if (
-        accuracy > POOR_ACCURACY_M &&
-        !confirm(
-          `Your phone's location is only accurate to about ±${accuracy} m right now. ` +
-            "Stepping outside or waiting a moment usually helps. Save it anyway?"
-        )
-      ) {
-        return;
-      }
-      await save({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy });
-    } catch (e) {
-      setError(positionErrorMessage(e));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function saveGridRef(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setNotice(null);
-    setBusy("grid");
-    if (await save({ gridRef })) {
-      setGridOpen(false);
-      setGridRef("");
-    }
-    setBusy(null);
-  }
-
-  async function clearLocation() {
-    if (!confirm("Remove this site's location? It will disappear from the site map.")) return;
-    setBusy("clear");
-    await fetch(`/api/projects/${projectId}/location`, { method: "DELETE" }).catch(() => null);
-    await onChanged();
-    setBusy(null);
-  }
-
   async function copyGridRef() {
-    if (!site) return;
     await navigator.clipboard?.writeText(site.grid_ref).catch(() => undefined);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
@@ -114,118 +41,55 @@ export function SiteLocationCard({ projectId, title, site, onChanged }: Props) {
   return (
     <section className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
       <h2 className="text-lg font-semibold text-aqua">Site location</h2>
-
-      {site ? (
-        <>
-          <SiteMap markers={markers} className="h-48 w-full rounded-md border border-slate-200" />
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-            <dt className="text-slate-500">Grid ref</dt>
-            <dd className="flex items-center gap-2">
-              <span className="font-semibold text-slate-900" data-testid="grid-ref">
-                {site.grid_ref}
-              </span>
-              <button type="button" onClick={copyGridRef} className="text-xs text-aqua underline">
-                {copied ? "Copied ✓" : "Copy"}
-              </button>
-            </dd>
-            <dt className="text-slate-500">E / N</dt>
-            <dd>
-              {site.easting}, {site.northing}
-            </dd>
-            {site.w3w && (
-              <>
-                <dt className="text-slate-500">what3words</dt>
-                <dd>
-                  <a
-                    href={w3wUrl(site.w3w)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-semibold text-red-600 underline"
-                    data-testid="w3w"
-                  >
-                    ///{site.w3w}
-                  </a>
-                </dd>
-              </>
-            )}
-            <dt className="text-slate-500">Lat / long</dt>
-            <dd>
-              {site.lat.toFixed(6)}, {site.lng.toFixed(6)}
-            </dd>
-          </dl>
-          <p className="text-xs text-slate-500">
-            Set by {site.located_by_name || "unknown"}
-            {site.located_at && ` on ${formatUkDateTime(sqliteUtc(site.located_at))}`}
-            {site.accuracy_m != null ? ` · GPS ±${site.accuracy_m} m` : " · from grid reference"}
-          </p>
-          <a
-            href={directionsUrl(site)}
-            target="_blank"
-            rel="noreferrer"
-            className="w-fit rounded-md border border-aqua px-3 py-1.5 text-sm font-medium text-aqua"
-          >
-            🧭 Directions
-          </a>
-        </>
-      ) : (
-        <p className="text-sm text-slate-600">
-          No location yet. When you’re on site, tap “Use my location”. It’ll add the OS grid reference and put the
-          site on the map.
-        </p>
-      )}
-
-      {error && <p className="text-sm text-red-600">{error}</p>}
-      {notice && <p className="text-sm text-amber-700">{notice}</p>}
-
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={useMyLocation}
-          disabled={busy !== null}
-          className="rounded-md bg-aqua px-4 py-2 font-medium text-white disabled:bg-slate-300"
-        >
-          {busy === "gps" ? "Getting location…" : site ? "📍 Update to my location" : "📍 Use my location"}
-        </button>
-        <button
-          type="button"
-          onClick={() => setGridOpen((o) => !o)}
-          disabled={busy !== null}
-          className="rounded-md border border-slate-300 px-4 py-2 font-medium text-slate-700"
-        >
-          Enter grid ref
-        </button>
-        {site && (
-          <button
-            type="button"
-            onClick={clearLocation}
-            disabled={busy !== null}
-            className="rounded-md px-3 py-2 text-sm text-red-600"
-          >
-            Remove
+      <SiteMap markers={markers} className="h-48 w-full rounded-md border border-slate-200" />
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+        <dt className="text-slate-500">Grid ref</dt>
+        <dd className="flex items-center gap-2">
+          <span className="font-semibold text-slate-900" data-testid="grid-ref">
+            {site.grid_ref}
+          </span>
+          <button type="button" onClick={copyGridRef} className="text-xs text-aqua underline">
+            {copied ? "Copied ✓" : "Copy"}
           </button>
+        </dd>
+        <dt className="text-slate-500">E / N</dt>
+        <dd>
+          {site.easting}, {site.northing}
+        </dd>
+        {site.w3w && (
+          <>
+            <dt className="text-slate-500">what3words</dt>
+            <dd>
+              <a
+                href={w3wUrl(site.w3w)}
+                target="_blank"
+                rel="noreferrer"
+                className="font-semibold text-red-600 underline"
+                data-testid="w3w"
+              >
+                ///{site.w3w}
+              </a>
+            </dd>
+          </>
         )}
-      </div>
-
-      {gridOpen && (
-        <form onSubmit={saveGridRef} className="flex flex-col gap-2">
-          <input
-            value={gridRef}
-            onChange={(e) => setGridRef(e.target.value)}
-            placeholder="e.g. SE 2996 3334 or 429960, 433340"
-            aria-label="Grid reference"
-            autoCapitalize="characters"
-            required
-            className={inputClass}
-          />
-          <button
-            type="submit"
-            disabled={busy !== null}
-            className="w-fit rounded-md bg-aqua px-4 py-2 font-medium text-white disabled:bg-slate-300"
-          >
-            {busy === "grid" ? "Saving…" : "Save grid ref"}
-          </button>
-        </form>
-      )}
+        <dt className="text-slate-500">Lat / long</dt>
+        <dd>
+          {site.lat.toFixed(6)}, {site.lng.toFixed(6)}
+        </dd>
+      </dl>
+      <p className="text-xs text-slate-500">
+        Set by {site.located_by_name || "unknown"}
+        {site.located_at && ` on ${formatUkDateTime(sqliteUtc(site.located_at))}`}
+        {site.accuracy_m != null ? ` · GPS ±${site.accuracy_m} m` : ""}
+      </p>
+      <a
+        href={directionsUrl(site)}
+        target="_blank"
+        rel="noreferrer"
+        className="w-fit rounded-md border border-aqua px-3 py-1.5 text-sm font-medium text-aqua"
+      >
+        🧭 Directions
+      </a>
     </section>
   );
 }
