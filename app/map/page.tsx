@@ -161,7 +161,7 @@ export default function MapPage() {
         <section className="flex flex-col gap-2">
           <h2 className="font-semibold text-aqua-blue">No location set ({unlocated.length})</h2>
           <p className="text-sm text-slate-600">
-            Open a project and tap “Use my location” when you’re on site, or type its grid reference.
+            To pin one, open the project, tap ✏️ Edit and use your location, pick it on the map or type a grid reference.
           </p>
           <ul className="flex flex-col gap-1">
             {unlocated.map((s) => (
