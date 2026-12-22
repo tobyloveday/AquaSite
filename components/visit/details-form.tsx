@@ -2,8 +2,12 @@
 
 import { useRef, useState } from "react";
 import {
+  GROUND_OPTIONS,
   NOTE_SECTIONS,
   VISIT_PURPOSES,
+  WEATHER_OPTIONS,
+  joinConditions,
+  splitConditions,
   noteText,
   type Action,
   type NoteKey,
@@ -11,18 +15,7 @@ import {
   type VisitDetails,
 } from "@/lib/site-notes";
 import { appendDictation, useDictation } from "@/lib/use-dictation";
-import { AutoTextarea, Card, Field, inputClass } from "./fields";
-
-const WEATHER_SUGGESTIONS = [
-  "Dry, sunny",
-  "Dry, overcast",
-  "Light rain",
-  "Heavy rain",
-  "Windy",
-  "Frost / ice",
-  "Snow",
-  "Fog / poor visibility",
-];
+import { AutoTextarea, Card, Field, NoteBox, inputClass } from "./fields";
 
 const OTHER = "__other__";
 
@@ -80,20 +73,7 @@ export function VisitInfoForm({ value, onChange, readOnly = false }: Props) {
           />
         </Field>
 
-        <Field label="Weather / ground conditions">
-          <input
-            type="text"
-            list="weather-suggestions"
-            value={value.weather}
-            onChange={(e) => set("weather", e.target.value)}
-            className={inputClass}
-          />
-          <datalist id="weather-suggestions">
-            {WEATHER_SUGGESTIONS.map((w) => (
-              <option key={w} value={w} />
-            ))}
-          </datalist>
-        </Field>
+        <ConditionsFields value={value.weather} onChange={(v) => set("weather", v)} />
       </fieldset>
     </Card>
   );
@@ -163,16 +143,14 @@ export function NotesForm({ value, onChange, readOnly = false }: Props) {
                 : "Type, or use your keyboard’s 🎤 to talk. Goes in the report as “General observations”."}
           </p>
           {dictation.error && <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-800">{dictation.error}</p>}
-          <div className="flex items-start gap-2">
-            <AutoTextarea
-              id="note-general"
-              minRows={4}
-              placeholder="e.g. Contractor backfilling trench at chamber 3. Barriers missing on north side…"
-              value={quick}
-              onChange={(e) => set("notes", setNote("general", e.target.value))}
-            />
-            {micFor("note-general", "general", true)}
-          </div>
+          <NoteBox
+            id="note-general"
+            minRows={4}
+            placeholder="e.g. Contractor backfilling trench at chamber 3. Barriers missing on north side…"
+            value={quick}
+            onValueChange={(t) => set("notes", setNote("general", t))}
+            side={micFor("note-general", "general", true)}
+          />
           {listeningLine("note-general")}
         </fieldset>
       </Card>
@@ -188,7 +166,7 @@ export function NotesForm({ value, onChange, readOnly = false }: Props) {
               const id = `note-${section.key}`;
               const listening = dictation.activeId === id;
               const open = openKeys.has(section.key) || listening;
-              const firstLine = text.trim().split("\n")[0];
+              const firstLine = text.trim().split("\n")[0].replace(/^•\s*/, "");
               return (
                 <details
                   key={section.key}
@@ -228,15 +206,13 @@ export function NotesForm({ value, onChange, readOnly = false }: Props) {
                     <span className="text-slate-400 transition group-open:rotate-180">▾</span>
                   </summary>
                   <div className="flex flex-col gap-2 px-3 pb-3">
-                    <div className="flex items-start gap-2">
-                      <AutoTextarea
-                        id={id}
-                        placeholder={section.hint}
-                        value={text}
-                        onChange={(e) => set("notes", setNote(section.key, e.target.value))}
-                      />
-                      {micFor(id, section.key)}
-                    </div>
+                    <NoteBox
+                      id={id}
+                      placeholder={section.hint}
+                      value={text}
+                      onValueChange={(t) => set("notes", setNote(section.key, t))}
+                      side={micFor(id, section.key)}
+                    />
                     {listeningLine(id)}
                   </div>
                 </details>
@@ -278,6 +254,81 @@ function MicButton({ active, onClick, big = false }: { active: boolean; onClick:
     >
       {active ? "■" : "🎤"}
     </button>
+  );
+}
+
+// A dropdown with an "Other" option that reveals a text box.
+function SelectWithOther({
+  label,
+  options,
+  value,
+  onChange,
+  otherPlaceholder,
+}: {
+  label: string;
+  options: readonly string[];
+  value: string;
+  onChange: (v: string) => void;
+  otherPlaceholder: string;
+}) {
+  const isListed = options.includes(value);
+  const [otherChosen, setOtherChosen] = useState(!!value && !isListed);
+  const selectValue = isListed ? value : otherChosen ? OTHER : "";
+  return (
+    <Field label={label}>
+      <select
+        value={selectValue}
+        onChange={(e) => {
+          if (e.target.value === OTHER) {
+            setOtherChosen(true);
+            onChange(isListed ? "" : value);
+          } else {
+            setOtherChosen(false);
+            onChange(e.target.value);
+          }
+        }}
+        className={inputClass}
+      >
+        <option value="">Select…</option>
+        {options.map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+        <option value={OTHER}>Other…</option>
+      </select>
+      {selectValue === OTHER && (
+        <input
+          type="text"
+          placeholder={otherPlaceholder}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className={`${inputClass} mt-2`}
+        />
+      )}
+    </Field>
+  );
+}
+
+function ConditionsFields({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { weather, ground } = splitConditions(value);
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <SelectWithOther
+        label="Weather"
+        options={WEATHER_OPTIONS}
+        value={weather}
+        onChange={(w) => onChange(joinConditions(w, ground))}
+        otherPlaceholder="Describe the weather"
+      />
+      <SelectWithOther
+        label="Ground conditions"
+        options={GROUND_OPTIONS}
+        value={ground}
+        onChange={(g) => onChange(joinConditions(weather, g))}
+        otherPlaceholder="Describe the ground conditions"
+      />
+    </div>
   );
 }
 
