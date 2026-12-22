@@ -6,14 +6,12 @@ import { formatUkDateTime } from "@/lib/site-notes";
 import { directionsUrl, w3wUrl, type SiteLocation } from "@/lib/site-location-types";
 import type { MapMarker } from "./site-map";
 import { inputClass } from "@/components/visit/fields";
+import { getPosition, positionErrorMessage, POOR_ACCURACY_M } from "@/lib/geolocation";
 
 const SiteMap = dynamic(() => import("./site-map").then((m) => m.SiteMap), {
   ssr: false,
   loading: () => <div className="h-48 w-full animate-pulse rounded-md bg-slate-100" />,
 });
-
-// Phone GPS worse than this gets a warning before it's saved.
-const POOR_ACCURACY_M = 50;
 
 type Props = {
   projectId: string;
@@ -24,20 +22,6 @@ type Props = {
 
 // SQLite datetime('now') is UTC without a zone marker.
 const sqliteUtc = (v: string) => (v.includes("T") ? v : `${v.replace(" ", "T")}Z`);
-
-function getPosition(): Promise<GeolocationPosition> {
-  return new Promise((resolve, reject) => {
-    if (!("geolocation" in navigator)) {
-      reject(new Error("unsupported"));
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(resolve, reject, {
-      enableHighAccuracy: true,
-      timeout: 20000,
-      maximumAge: 0,
-    });
-  });
-}
 
 export function SiteLocationCard({ projectId, title, site, onChanged }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -94,14 +78,7 @@ export function SiteLocationCard({ projectId, title, site, onChanged }: Props) {
       }
       await save({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy });
     } catch (e) {
-      const code = (e as GeolocationPositionError)?.code;
-      setError(
-        code === 1
-          ? "Location permission was blocked. Allow location for this site in your browser settings, or enter a grid reference instead."
-          : code === 3
-            ? "Couldn't get a GPS fix in time. Try again outside, or enter a grid reference."
-            : "Couldn't get your location. Try again, or enter a grid reference."
-      );
+      setError(positionErrorMessage(e));
     } finally {
       setBusy(null);
     }

@@ -2,13 +2,20 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { ClientField } from "@/components/project/client-field";
+import { LocationField, type Gps } from "@/components/project/location-field";
+import { parseGridRef } from "@/lib/osgb";
+
+const fieldClass = "rounded-md border border-slate-300 px-3 py-2";
 
 export default function NewProjectPage() {
   const router = useRouter();
   const [projectCode, setProjectCode] = useState("");
   const [projectName, setProjectName] = useState("");
   const [client, setClient] = useState("");
+  const [otherClient, setOtherClient] = useState(false);
   const [location, setLocation] = useState("");
+  const [gps, setGps] = useState<Gps | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -21,16 +28,31 @@ export default function NewProjectPage() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ projectCode, projectName, client, location }),
-    });
+    }).catch(() => null);
 
-    if (!res.ok) {
-      const data = await res.json().catch(() => null);
+    if (!res?.ok) {
+      const data = await res?.json().catch(() => null);
       setError(data?.error ?? "Something went wrong. Please try again.");
       setSubmitting(false);
       return;
     }
+    const { project } = await res.json();
 
-    router.push("/projects");
+    // Put the site on the map from the phone's GPS or a typed grid reference.
+    const pin = gps
+      ? { lat: gps.lat, lng: gps.lng, accuracy: gps.accuracy }
+      : parseGridRef(location)
+        ? { gridRef: location }
+        : null;
+    if (pin) {
+      await fetch(`/api/projects/${project.id}/location`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pin),
+      }).catch(() => null);
+    }
+
+    router.push(`/projects/${project.id}`);
     router.refresh();
   }
 
@@ -45,7 +67,7 @@ export default function NewProjectPage() {
             required
             value={projectCode}
             onChange={(event) => setProjectCode(event.target.value)}
-            className="rounded-md border border-slate-300 px-3 py-2"
+            className={fieldClass}
           />
         </label>
         <label className="flex flex-col gap-1 text-sm text-slate-700">
@@ -55,29 +77,25 @@ export default function NewProjectPage() {
             required
             value={projectName}
             onChange={(event) => setProjectName(event.target.value)}
-            className="rounded-md border border-slate-300 px-3 py-2"
+            className={fieldClass}
           />
         </label>
-        <label className="flex flex-col gap-1 text-sm text-slate-700">
-          Client
-          <input
-            type="text"
-            required
-            value={client}
-            onChange={(event) => setClient(event.target.value)}
-            className="rounded-md border border-slate-300 px-3 py-2"
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm text-slate-700">
-          Location
-          <input
-            type="text"
-            required
-            value={location}
-            onChange={(event) => setLocation(event.target.value)}
-            className="rounded-md border border-slate-300 px-3 py-2"
-          />
-        </label>
+        <ClientField
+          value={client}
+          other={otherClient}
+          onChange={(value, other) => {
+            setClient(value);
+            setOtherClient(other);
+          }}
+        />
+        <LocationField
+          value={location}
+          gps={gps}
+          onChange={(value, next) => {
+            setLocation(value);
+            setGps(next);
+          }}
+        />
         {error && <p className="text-sm text-red-600">{error}</p>}
         <button
           type="submit"
