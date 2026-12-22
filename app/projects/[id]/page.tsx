@@ -7,6 +7,7 @@ import { formatUkDate, ukNowTime, ukToday, type ProjectInfo } from "@/lib/site-n
 import type { SiteLocation } from "@/lib/site-location-types";
 import { SiteLocationCard } from "@/components/map/site-location-card";
 import { firstName } from "@/lib/names";
+import { ClientField, clientState } from "@/components/project/client-field";
 
 type VisitSummary = {
   id: string;
@@ -31,6 +32,7 @@ export default function ProjectDetailPage({
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ projectCode: "", projectName: "", client: "", location: "" });
+  const [otherClient, setOtherClient] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
@@ -76,6 +78,7 @@ export default function ProjectDetailPage({
       client: project.client,
       location: project.location,
     });
+    setOtherClient(clientState(project.client).other);
     setEditError(null);
     setEditing(true);
   }
@@ -142,8 +145,6 @@ export default function ProjectDetailPage({
             [
               ["projectCode", "Project code"],
               ["projectName", "Project name"],
-              ["client", "Client"],
-              ["location", "Location"],
             ] as const
           ).map(([key, label]) => (
             <label key={key} className="flex flex-col gap-1 text-sm text-slate-700">
@@ -157,6 +158,27 @@ export default function ProjectDetailPage({
               />
             </label>
           ))}
+          <ClientField
+            value={form.client}
+            other={otherClient}
+            onChange={(client, other) => {
+              setForm((f) => ({ ...f, client }));
+              setOtherClient(other);
+            }}
+          />
+          <label className="flex flex-col gap-1 text-sm text-slate-700">
+            Location
+            <input
+              type="text"
+              required
+              value={form.location}
+              onChange={(event) => setForm((f) => ({ ...f, location: event.target.value }))}
+              className="rounded-md border border-slate-300 px-3 py-2"
+            />
+            <span className="text-xs text-slate-500">
+              To move the pin on the map, use “Update to my location” in Site location below.
+            </span>
+          </label>
           {editError && <p className="text-sm text-red-600">{editError}</p>}
           <div className="flex flex-wrap gap-2">
             <button
