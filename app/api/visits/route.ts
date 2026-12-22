@@ -30,12 +30,23 @@ export async function POST(request: NextRequest) {
   const visitDate = cleanDate(body?.visitDate) || ukToday();
   const timeOn = cleanTime(body?.timeOn) || ukNowTime();
 
+  // Repeat visits usually have the same people and purpose, so start from the
+  // project's last visit. Weather and notes start blank.
+  const last = await db
+    .prepare(
+      `SELECT attendees, purpose FROM site_visits WHERE project_id = ?
+       ORDER BY COALESCE(visit_date, date(started_at)) DESC, started_at DESC LIMIT 1`
+    )
+    .bind(projectId)
+    .first<{ attendees: string | null; purpose: string | null }>();
+
   const id = crypto.randomUUID();
   await db
     .prepare(
-      "INSERT INTO site_visits (id, project_id, user_id, visit_date, time_on) VALUES (?, ?, ?, ?, ?)"
+      `INSERT INTO site_visits (id, project_id, user_id, visit_date, time_on, attendees, purpose)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
     )
-    .bind(id, projectId, session.id, visitDate, timeOn)
+    .bind(id, projectId, session.id, visitDate, timeOn, last?.attendees || null, last?.purpose || null)
     .run();
 
   const visit = await db

@@ -1,6 +1,8 @@
+"use client";
+
 // Small form building blocks shared by the visit screens.
 
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 export const inputClass =
   "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-base focus:border-aqua focus:outline-none focus:ring-1 focus:ring-aqua";
@@ -26,25 +28,19 @@ export function Card({ title, children, right }: { title: string; children: Reac
   );
 }
 
-export function SaveButton({
-  dirty,
-  saving,
-  onClick,
-  label = "Save",
-}: {
-  dirty: boolean;
-  saving: boolean;
-  onClick: () => void;
-  label?: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={!dirty || saving}
-      className="rounded-md bg-aqua px-4 py-2 text-sm font-medium text-white disabled:bg-slate-300"
-    >
-      {saving ? "Saving…" : dirty ? label : "Saved ✓"}
-    </button>
-  );
+// A textarea that grows to fit what's typed, so long notes don't need
+// scrolling inside a tiny box.
+export function AutoTextarea({
+  minRows = 3,
+  className = inputClass,
+  ...props
+}: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { minRows?: number }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }, [props.value]);
+  return <textarea ref={ref} rows={minRows} className={`${className} resize-none overflow-hidden`} {...props} />;
 }

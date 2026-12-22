@@ -9,7 +9,7 @@ import {
   type DimensionUnit,
   type VisitPhoto,
 } from "@/lib/site-notes";
-import { SaveButton, inputClass } from "./fields";
+import { AutoTextarea, inputClass } from "./fields";
 
 export type PhotoDraft = { notes: string; dimensions: Dimension[] };
 
@@ -17,10 +17,7 @@ type Props = {
   index: number;
   photo: VisitPhoto;
   draft: PhotoDraft;
-  dirty: boolean;
-  saving: boolean;
   onChange: (next: PhotoDraft) => void;
-  onSave: () => void;
   onMarkup: () => void;
   // Someone else's visit: shown for reference, not editable.
   readOnly?: boolean;
@@ -30,10 +27,7 @@ export function PhotoCard({
   index,
   photo,
   draft,
-  dirty,
-  saving,
   onChange,
-  onSave,
   onMarkup,
   readOnly = false,
 }: Props) {
@@ -82,12 +76,11 @@ export function PhotoCard({
       <fieldset disabled={readOnly} className="contents">
       <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
         Description
-        <textarea
-          rows={3}
+        <AutoTextarea
+          minRows={2}
           placeholder="What does this photo show?"
           value={draft.notes}
           onChange={(e) => onChange({ ...draft, notes: e.target.value })}
-          className={inputClass}
         />
       </label>
 
@@ -150,12 +143,6 @@ export function PhotoCard({
         )}
       </div>
       </fieldset>
-
-      {!readOnly && (
-        <div className="flex justify-end">
-          <SaveButton dirty={dirty} saving={saving} onClick={onSave} />
-        </div>
-      )}
     </li>
   );
 }
