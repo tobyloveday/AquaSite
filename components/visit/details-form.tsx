@@ -11,7 +11,7 @@ import {
   type VisitDetails,
 } from "@/lib/site-notes";
 import { appendDictation, useDictation } from "@/lib/use-dictation";
-import { Card, Field, SaveButton, inputClass } from "./fields";
+import { AutoTextarea, Card, Field, inputClass } from "./fields";
 
 const WEATHER_SUGGESTIONS = [
   "Dry, sunny",
@@ -29,21 +29,84 @@ const OTHER = "__other__";
 type Props = {
   value: VisitDetails;
   onChange: (next: VisitDetails) => void;
-  dirty: boolean;
-  saving: boolean;
-  onSave: () => void;
   // Someone else's visit: shown for reference, not editable.
   readOnly?: boolean;
 };
 
-export function DetailsForm({ value, onChange, dirty, saving, onSave, readOnly = false }: Props) {
-  const set = <K extends keyof VisitDetails>(key: K, v: VisitDetails[K]) =>
-    onChange({ ...value, [key]: v });
+// Date, times, purpose, attendees and weather.
+export function VisitInfoForm({ value, onChange, readOnly = false }: Props) {
+  const set = <K extends keyof VisitDetails>(key: K, v: VisitDetails[K]) => onChange({ ...value, [key]: v });
+
+  return (
+    <Card title="Visit details">
+      <fieldset disabled={readOnly} className="contents">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <Field label="Visit date">
+            <input
+              type="date"
+              required
+              value={value.visit_date}
+              onChange={(e) => set("visit_date", e.target.value)}
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Time on site">
+            <input
+              type="time"
+              value={value.time_on}
+              onChange={(e) => set("time_on", e.target.value)}
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Time off site">
+            <input
+              type="time"
+              value={value.time_off}
+              onChange={(e) => set("time_off", e.target.value)}
+              className={inputClass}
+            />
+          </Field>
+        </div>
+
+        <PurposeField value={value.purpose} onChange={(v) => set("purpose", v)} />
+
+        <Field label="Attendees">
+          <input
+            type="text"
+            placeholder="e.g. J. Smith (PC site manager), A. Patel (client)"
+            value={value.attendees}
+            onChange={(e) => set("attendees", e.target.value)}
+            className={inputClass}
+          />
+        </Field>
+
+        <Field label="Weather / ground conditions">
+          <input
+            type="text"
+            list="weather-suggestions"
+            value={value.weather}
+            onChange={(e) => set("weather", e.target.value)}
+            className={inputClass}
+          />
+          <datalist id="weather-suggestions">
+            {WEATHER_SUGGESTIONS.map((w) => (
+              <option key={w} value={w} />
+            ))}
+          </datalist>
+        </Field>
+      </fieldset>
+    </Card>
+  );
+}
+
+// Quick notes, notes under the standard headings, and actions.
+export function NotesForm({ value, onChange, readOnly = false }: Props) {
+  const set = <K extends keyof VisitDetails>(key: K, v: VisitDetails[K]) => onChange({ ...value, [key]: v });
 
   const dictation = useDictation();
   // Sections with notes start open; after that the user controls them.
   const [openKeys, setOpenKeys] = useState<Set<string>>(
-    () => new Set(value.notes.filter((n) => n.text.trim()).map((n) => n.key))
+    () => new Set(value.notes.filter((n) => n.text.trim() && n.key !== "general").map((n) => n.key))
   );
 
   const setNote = (key: NoteKey, text: string, base: NoteSection[] = value.notes) => {
@@ -67,167 +130,149 @@ export function DetailsForm({ value, onChange, dirty, saving, onSave, readOnly =
     });
   }
 
-  const micFor = (id: string, apply: (current: VisitDetails, text: string) => VisitDetails) =>
+  const dictateInto = (key: NoteKey) => (cur: VisitDetails, spoken: string) => ({
+    ...cur,
+    notes: setNote(key, appendDictation(noteText(cur.notes, key), spoken), cur.notes),
+  });
+
+  const micFor = (id: string, key: NoteKey, big = false) =>
     dictation.supported && !readOnly ? (
-      <MicButton active={dictation.activeId === id} onClick={() => toggleMic(id, apply)} />
+      <MicButton big={big} active={dictation.activeId === id} onClick={() => toggleMic(id, dictateInto(key))} />
     ) : null;
 
+  const listeningLine = (id: string) =>
+    dictation.activeId === id ? (
+      <p className="text-sm text-red-600" aria-live="polite">
+        ● Listening… {dictation.interim && <span className="text-slate-500">{dictation.interim}</span>}
+      </p>
+    ) : null;
+
+  const quick = noteText(value.notes, "general");
+  const headings = NOTE_SECTIONS.filter((s) => s.key !== "general");
+  const filled = headings.filter((s) => noteText(value.notes, s.key).trim()).length;
+
   return (
-    <Card
-      title="Visit details"
-      right={readOnly ? undefined : <SaveButton dirty={dirty} saving={saving} onClick={onSave} />}
-    >
-      <fieldset disabled={readOnly} className="contents">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Field label="Visit date">
-          <input
-            type="date"
-            required
-            value={value.visit_date}
-            onChange={(e) => set("visit_date", e.target.value)}
-            className={inputClass}
-          />
-        </Field>
-        <Field label="Time on site">
-          <input
-            type="time"
-            value={value.time_on}
-            onChange={(e) => set("time_on", e.target.value)}
-            className={inputClass}
-          />
-        </Field>
-        <Field label="Time off site">
-          <input
-            type="time"
-            value={value.time_off}
-            onChange={(e) => set("time_off", e.target.value)}
-            className={inputClass}
-          />
-        </Field>
-      </div>
-
-      <PurposeField value={value.purpose} onChange={(v) => set("purpose", v)} />
-
-      <Field label="Attendees">
-        <input
-          type="text"
-          placeholder="e.g. J. Smith (PC site manager), A. Patel (client)"
-          value={value.attendees}
-          onChange={(e) => set("attendees", e.target.value)}
-          className={inputClass}
-        />
-      </Field>
-
-      <Field label="Weather / ground conditions">
-        <input
-          type="text"
-          list="weather-suggestions"
-          value={value.weather}
-          onChange={(e) => set("weather", e.target.value)}
-          className={inputClass}
-        />
-        <datalist id="weather-suggestions">
-          {WEATHER_SUGGESTIONS.map((w) => (
-            <option key={w} value={w} />
-          ))}
-        </datalist>
-      </Field>
-
-      <div className="flex flex-col gap-2">
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="text-sm font-semibold text-slate-800">Site notes</p>
-          {!readOnly && (
-            <p className="text-xs text-slate-500">
-              {dictation.supported ? "Tap 🎤 to speak your notes" : "Use your keyboard’s 🎤 to dictate"}
-            </p>
-          )}
-        </div>
-        {dictation.error && <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-800">{dictation.error}</p>}
-
-        {NOTE_SECTIONS.map((section) => {
-          const text = noteText(value.notes, section.key);
-          const id = `note-${section.key}`;
-          const listening = dictation.activeId === id;
-          return (
-            <details
-              key={section.key}
-              open={openKeys.has(section.key) || listening}
-              onToggle={(e) => {
-                const isOpen = (e.currentTarget as HTMLDetailsElement).open;
-                setOpenKeys((prev) => {
-                  if (prev.has(section.key) === isOpen) return prev;
-                  const next = new Set(prev);
-                  if (isOpen) next.add(section.key);
-                  else next.delete(section.key);
-                  return next;
-                });
-              }}
-              className="group rounded-md border border-slate-200 bg-white open:border-aqua/40"
-            >
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5">
-                <span className="text-sm font-medium text-slate-800">
-                  {section.heading}
-                  {text && <span className="ml-2 text-xs font-normal text-aqua-green">✓</span>}
-                </span>
-                <span className="text-slate-400 transition group-open:rotate-180">▾</span>
-              </summary>
-              <div className="flex flex-col gap-2 px-3 pb-3">
-                <div className="flex items-start gap-2">
-                  <textarea
-                    id={id}
-                    rows={3}
-                    placeholder={section.hint}
-                    value={text}
-                    onChange={(e) => set("notes", setNote(section.key, e.target.value))}
-                    className={inputClass}
-                  />
-                  {micFor(id, (cur, spoken) => ({
-                    ...cur,
-                    notes: setNote(section.key, appendDictation(noteText(cur.notes, section.key), spoken), cur.notes),
-                  }))}
-                </div>
-                {listening && (
-                  <p className="text-sm text-red-600" aria-live="polite">
-                    ● Listening… {dictation.interim && <span className="text-slate-500">{dictation.interim}</span>}
-                  </p>
-                )}
-              </div>
-            </details>
-          );
-        })}
-
-        {value.general_notes && (
-          <Field label="General notes (from before headings were added)">
-            <textarea
-              rows={4}
-              value={value.general_notes}
-              onChange={(e) => set("general_notes", e.target.value)}
-              className={inputClass}
+    <>
+      <Card title="Quick notes">
+        <fieldset disabled={readOnly} className="contents">
+          <p className="-mt-2 text-sm text-slate-600">
+            {readOnly
+              ? "General observations from the visit."
+              : dictation.supported
+                ? "Tap 🎤 and talk as you walk round. Goes in the report as “General observations”."
+                : "Type, or use your keyboard’s 🎤 to talk. Goes in the report as “General observations”."}
+          </p>
+          {dictation.error && <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-800">{dictation.error}</p>}
+          <div className="flex items-start gap-2">
+            <AutoTextarea
+              id="note-general"
+              minRows={4}
+              placeholder="e.g. Contractor backfilling trench at chamber 3. Barriers missing on north side…"
+              value={quick}
+              onChange={(e) => set("notes", setNote("general", e.target.value))}
             />
-          </Field>
-        )}
-      </div>
+            {micFor("note-general", "general", true)}
+          </div>
+          {listeningLine("note-general")}
+        </fieldset>
+      </Card>
 
-      <ActionsEditor actions={value.actions} onChange={(actions) => set("actions", actions)} readOnly={readOnly} />
-      </fieldset>
+      <Card
+        title="Notes by heading"
+        right={<span className="text-xs text-slate-500">{filled} of {headings.length} filled in</span>}
+      >
+        <fieldset disabled={readOnly} className="contents">
+          <div className="flex flex-col gap-2">
+            {headings.map((section) => {
+              const text = noteText(value.notes, section.key);
+              const id = `note-${section.key}`;
+              const listening = dictation.activeId === id;
+              const open = openKeys.has(section.key) || listening;
+              const firstLine = text.trim().split("\n")[0];
+              return (
+                <details
+                  key={section.key}
+                  open={open}
+                  onToggle={(e) => {
+                    const isOpen = (e.currentTarget as HTMLDetailsElement).open;
+                    setOpenKeys((prev) => {
+                      if (prev.has(section.key) === isOpen) return prev;
+                      const next = new Set(prev);
+                      if (isOpen) next.add(section.key);
+                      else next.delete(section.key);
+                      return next;
+                    });
+                  }}
+                  className={`group rounded-md border bg-white open:border-aqua/40 ${
+                    text.trim() ? "border-aqua-green/60" : "border-slate-200"
+                  }`}
+                >
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5">
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-2 text-sm font-medium text-slate-800">
+                        {text.trim() ? (
+                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-aqua-green text-xs text-white" aria-label="Has notes">
+                            ✓
+                          </span>
+                        ) : (
+                          <span className="h-5 w-5 shrink-0 rounded-full border-2 border-slate-200" aria-hidden="true" />
+                        )}
+                        {section.heading}
+                      </span>
+                      {!open && firstLine && (
+                        <span className="mt-0.5 block truncate pl-7 text-xs text-slate-500" data-testid={`preview-${section.key}`}>
+                          {firstLine}
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-slate-400 transition group-open:rotate-180">▾</span>
+                  </summary>
+                  <div className="flex flex-col gap-2 px-3 pb-3">
+                    <div className="flex items-start gap-2">
+                      <AutoTextarea
+                        id={id}
+                        placeholder={section.hint}
+                        value={text}
+                        onChange={(e) => set("notes", setNote(section.key, e.target.value))}
+                      />
+                      {micFor(id, section.key)}
+                    </div>
+                    {listeningLine(id)}
+                  </div>
+                </details>
+              );
+            })}
 
-      {!readOnly && (
-        <div className="flex justify-end">
-          <SaveButton dirty={dirty} saving={saving} onClick={onSave} label="Save details" />
-        </div>
-      )}
-    </Card>
+            {value.general_notes && (
+              <Field label="General notes (from before headings were added)">
+                <AutoTextarea
+                  minRows={4}
+                  value={value.general_notes}
+                  onChange={(e) => set("general_notes", e.target.value)}
+                />
+              </Field>
+            )}
+          </div>
+        </fieldset>
+      </Card>
+
+      <Card title="Actions">
+        <fieldset disabled={readOnly} className="contents">
+          <ActionsEditor actions={value.actions} onChange={(actions) => set("actions", actions)} readOnly={readOnly} />
+        </fieldset>
+      </Card>
+    </>
   );
 }
 
-function MicButton({ active, onClick }: { active: boolean; onClick: () => void }) {
+function MicButton({ active, onClick, big = false }: { active: boolean; onClick: () => void; big?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={active ? "Stop dictation" : "Dictate"}
       aria-pressed={active}
-      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg ${
+      className={`flex ${big ? "h-14 w-14 text-2xl" : "h-11 w-11 text-lg"} shrink-0 items-center justify-center rounded-full ${
         active ? "animate-pulse bg-red-600 text-white" : "border border-slate-300 bg-white"
       }`}
     >
@@ -292,18 +337,16 @@ function ActionsEditor({
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm font-semibold text-slate-800">Actions</p>
       {actions.length === 0 && <p className="text-sm text-slate-500">No actions yet.</p>}
       {actions.map((action, i) => (
         <div key={i} className="flex flex-col gap-2 rounded-md border border-slate-200 p-3">
           <div className="flex items-start gap-2">
             <span className="pt-2 text-sm font-medium text-slate-500">{i + 1}.</span>
-            <textarea
-              rows={2}
+            <AutoTextarea
+              minRows={2}
               placeholder="What needs doing"
               value={action.description}
               onChange={(e) => update(i, { description: e.target.value })}
-              className={inputClass}
             />
           </div>
           <div className="flex flex-wrap items-center gap-2 pl-5">

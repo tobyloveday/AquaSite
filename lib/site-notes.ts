@@ -39,6 +39,8 @@ export const VISIT_PURPOSES = [
 
 // Standard site-note headings used on every visit, in report order.
 export const NOTE_SECTIONS = [
+  // Filled from the "Quick notes" box at the top of the Notes tab.
+  { key: "general", heading: "General observations", hint: "Anything you notice as you walk round" },
   { key: "progress", heading: "Works in progress", hint: "Activities on site, progress since last visit" },
   { key: "health_safety", heading: "Health & safety", hint: "PPE, excavations, edge protection, permits, near misses" },
   { key: "quality", heading: "Quality & workmanship", hint: "Materials, compliance with drawings and specification" },
