@@ -61,7 +61,7 @@ const savedDraftOf = (p: { notes: string; dimensions: PhotoDraft["dimensions"] }
 const AUTOSAVE_MS = 1200;
 const RETRY_MS = 15000;
 
-type Tab = "notes" | "photos" | "details" | "report";
+type Tab = "details" | "notes" | "photos" | "report";
 
 // Unsaved edits are also kept on the phone, so a lost signal or a closed app
 // doesn't lose them.
@@ -108,7 +108,7 @@ export default function VisitPage({
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [tab, setTab] = useState<Tab>("notes");
+  const [tab, setTab] = useState<Tab>("details");
   const [saveFailed, setSaveFailed] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
   const [restored, setRestored] = useState(false);
@@ -464,9 +464,9 @@ export default function VisitPage({
   const markupPhoto = visit.photos.find((p) => p.id === markupPhotoId) ?? null;
   const notesFilled = NOTE_SECTIONS.filter((s) => noteText(details.notes, s.key).trim()).length;
   const tabs: { key: Tab; label: string; badge?: string }[] = [
+    { key: "details", label: "Details" },
     { key: "notes", label: "Notes", badge: notesFilled ? String(notesFilled) : undefined },
     { key: "photos", label: "Photos", badge: visit.photos.length ? String(visit.photos.length) : undefined },
-    { key: "details", label: "Details" },
     { key: "report", label: "Report" },
   ];
 

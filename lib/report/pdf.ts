@@ -2,7 +2,7 @@
 
 import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
-import type { FullVisit } from "@/lib/site-notes";
+import { noteLines, type FullVisit } from "@/lib/site-notes";
 import { BRAND, rgb } from "@/lib/brand";
 import {
   detailRows,
@@ -186,7 +186,21 @@ export async function buildPdf(
     ensureSpace(14);
     y += 1.5;
     writeText(title, { size: 10.5, bold: true, color: NAVY_DARK, gap: 1 });
-    writeText(text, { gap: 2.5 });
+    const lines = noteLines(text);
+    let plain: string[] = [];
+    const flush = () => {
+      const joined = plain.join("\n").trim();
+      if (joined) writeText(joined, { gap: 1.5 });
+      plain = [];
+    };
+    for (const line of lines) {
+      if (line.bullet) {
+        flush();
+        writeText(line.text, { bullet: true, indent: 5, gap: 0.8 });
+      } else plain.push(line.text);
+    }
+    flush();
+    y += 1;
   }
 
   // 2 Actions

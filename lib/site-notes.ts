@@ -247,3 +247,61 @@ export function formatDimension(d: Dimension): string {
   const unit = d.unit ? ` ${UNIT_LABELS[d.unit]}` : "";
   return `${d.label || "Dimension"}: ${d.value}${unit}`;
 }
+
+// --- Weather and ground conditions ---
+// Both are kept in the visit's single "weather" field as
+// "<weather> · Ground: <ground>" so older visits and reports keep working.
+
+export const WEATHER_OPTIONS = [
+  "Dry, sunny",
+  "Dry, bright",
+  "Dry, overcast",
+  "Cloudy",
+  "Drizzle",
+  "Light showers",
+  "Light rain",
+  "Heavy rain",
+  "Thunderstorms",
+  "Windy",
+  "Strong winds / gales",
+  "Hot",
+  "Cold",
+  "Frost / ice",
+  "Sleet / hail",
+  "Snow",
+  "Fog / mist",
+] as const;
+
+export const GROUND_OPTIONS = [
+  "Dry / firm",
+  "Damp",
+  "Wet",
+  "Muddy / soft",
+  "Waterlogged / standing water",
+  "Frozen",
+  "Snow covered",
+] as const;
+
+const GROUND_SEP = " · Ground: ";
+
+export function splitConditions(value: string): { weather: string; ground: string } {
+  const i = value.indexOf(GROUND_SEP);
+  if (i === -1) return { weather: value, ground: "" };
+  return { weather: value.slice(0, i), ground: value.slice(i + GROUND_SEP.length) };
+}
+
+export function joinConditions(weather: string, ground: string): string {
+  return ground ? `${weather}${GROUND_SEP}${ground}` : weather;
+}
+
+// --- Bullet points in notes ---
+
+export const BULLET = "• ";
+
+// Splits note text into lines, marking those that start with a bullet.
+export function noteLines(text: string): { bullet: boolean; text: string }[] {
+  return text.split(/\r?\n/).map((line) => {
+    const m = /^\s*[•\-*]\s+(.*)$/.exec(line);
+    return m ? { bullet: true, text: m[1] } : { bullet: false, text: line };
+  });
+}

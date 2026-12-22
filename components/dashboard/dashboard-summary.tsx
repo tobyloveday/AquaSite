@@ -15,10 +15,8 @@ const VisitsMap = dynamic(() => import("./visits-map"), {
 type Summary = {
   totals: { visits: number; thisMonth: number; people: number; photos: number; projects: number; located: number };
   monthly: { month: string; visits: number }[];
-  people: { id: string; name: string; visits: number; photos: number; you: boolean }[];
   projects: { id: string; label: string; visits: number }[];
   areas: { label: string; visits: number }[];
-  purposes: { label: string; visits: number }[];
   recent: { id: string; projectId: string; project: string; name: string; date: string; finished: boolean }[];
   sites: MapSite[];
 };
@@ -93,21 +91,6 @@ export function DashboardSummary() {
               />
             </ChartCard>
 
-            <ChartCard title="Team contributions" subtitle={`${totals.people} people have done site visits`}>
-              <BarList
-                rows={data.people.map((p) => ({
-                  key: p.id,
-                  label: p.you ? `${p.name} (you)` : p.name,
-                  value: p.visits,
-                  strong: p.you,
-                  detail: `${p.photos} photo${p.photos === 1 ? "" : "s"}`,
-                }))}
-              />
-            </ChartCard>
-
-            <ChartCard title="Purpose of visit">
-              <BarList rows={data.purposes.map((p) => ({ key: p.label, label: p.label, value: p.visits }))} />
-            </ChartCard>
           </div>
 
           <ChartCard title="Latest visits">

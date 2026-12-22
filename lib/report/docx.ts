@@ -20,7 +20,7 @@ import {
   WidthType,
 } from "docx";
 import { BRAND } from "@/lib/brand";
-import type { FullVisit } from "@/lib/site-notes";
+import { noteLines, type FullVisit } from "@/lib/site-notes";
 import {
   detailRows,
   formatUkDate,
@@ -79,6 +79,32 @@ function para(text: string, opts: { color?: string; italics?: boolean } = {}) {
       ? textRuns(text, { color: opts.color })
       : [new TextRun({ text: "None recorded.", italics: true, color: GREY })],
   });
+}
+
+// Note text, with "• " lines as real bullet points. Plain lines between
+// bullets are grouped into one paragraph.
+function noteParas(text: string): Paragraph[] {
+  const out: Paragraph[] = [];
+  let plain: string[] = [];
+  const flush = () => {
+    const joined = plain.join("\n").trim();
+    if (joined) out.push(para(joined));
+    plain = [];
+  };
+  for (const line of noteLines(text)) {
+    if (line.bullet) {
+      flush();
+      out.push(
+        new Paragraph({
+          bullet: { level: 0 },
+          spacing: { after: 60 },
+          children: [new TextRun({ text: line.text })],
+        })
+      );
+    } else plain.push(line.text);
+  }
+  flush();
+  return out.length ? out : [para("")];
 }
 
 // Template tables: navy header row with white text, light-blue body cells,
@@ -189,7 +215,7 @@ function photoBlocks(visit: FullVisit, images: Map<string, ReportImage>): Paragr
 function notesBlocks(visit: FullVisit): Paragraph[] {
   const sections = noteSections(visit);
   if (sections.length === 0) return [para("")];
-  return sections.flatMap(([title, text]) => [subheading(title), para(text)]);
+  return sections.flatMap(([title, text]) => [subheading(title), ...noteParas(text)]);
 }
 
 function footerText(text: string) {
