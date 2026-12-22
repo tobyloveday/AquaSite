@@ -1,5 +1,6 @@
 "use client";
 
+import { projectHref } from "@/lib/links";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ClientField } from "@/components/project/client-field";
@@ -48,7 +49,7 @@ export default function NewProjectPage() {
       }).catch(() => null);
     }
 
-    router.push(`/projects/${project.id}`);
+    router.push(projectHref(project.id));
     router.refresh();
   }
 

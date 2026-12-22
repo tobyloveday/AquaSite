@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { MapOffline } from "@/components/map/map-offline";
 import dynamic from "next/dynamic";
 import { formatGridRef, gpsToGrid, gridToGps, parseGridRef } from "@/lib/osgb";
 import { getPosition, positionErrorMessage, POOR_ACCURACY_M } from "@/lib/geolocation";
 
-const MapPicker = dynamic(() => import("./map-picker"), { ssr: false });
+const MapPicker = dynamic(() => import("./map-picker").catch(() => ({ default: MapOffline })), { ssr: false });
 
 // A pinned point. accuracy is the GPS accuracy in metres, or null when the
 // pin was dropped on the map or came from a grid reference.

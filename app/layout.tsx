@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { cookies } from "next/headers";
 import "./globals.css";
 import { AppNav } from "@/components/app-nav";
+import { OfflineSync } from "@/components/offline-sync";
 import { verifySessionCookieValue, SESSION_COOKIE } from "@/lib/auth";
 
 export const metadata: Metadata = {
@@ -28,6 +29,7 @@ export default async function RootLayout({
         {session && (
           <Suspense>
             <AppNav isAdmin={session.role === "admin"} />
+            <OfflineSync userName={session.name} />
           </Suspense>
         )}
       </body>

@@ -40,7 +40,24 @@ export async function POST(request: NextRequest) {
     .bind(projectId)
     .first<{ attendees: string | null; purpose: string | null }>();
 
-  const id = crypto.randomUUID();
+  // A visit started with no signal brings its own id, made on the phone, so
+  // the upload can be retried safely.
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const clientId = typeof body?.id === "string" && UUID_RE.test(body.id) ? body.id.toLowerCase() : null;
+  if (clientId) {
+    const existing = await db
+      .prepare("SELECT id, project_id, user_id, started_at, ended_at, visit_date, time_on FROM site_visits WHERE id = ?")
+      .bind(clientId)
+      .first<{ project_id: string; user_id: string }>();
+    if (existing) {
+      if (existing.project_id === projectId && existing.user_id === session.id) {
+        return NextResponse.json({ visit: existing }, { status: 200 });
+      }
+      return NextResponse.json({ error: "Visit id already used." }, { status: 409 });
+    }
+  }
+
+  const id = clientId ?? crypto.randomUUID();
   await db
     .prepare(
       `INSERT INTO site_visits (id, project_id, user_id, visit_date, time_on, attendees, purpose)
