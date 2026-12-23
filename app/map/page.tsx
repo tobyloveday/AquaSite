@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { MapOffline } from "@/components/map/map-offline";
+import { getCachedJson } from "@/lib/offline/cached-json";
+import { projectHref } from "@/lib/links";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { formatUkDate } from "@/lib/site-notes";
@@ -8,7 +11,7 @@ import type { SiteLocation } from "@/lib/site-location-types";
 import type { MapMarker } from "@/components/map/site-map";
 import { fillSitePopup } from "@/components/map/site-popup";
 
-const SiteMap = dynamic(() => import("@/components/map/site-map").then((m) => m.SiteMap), {
+const SiteMap = dynamic(() => import("@/components/map/site-map").then((m) => m.SiteMap).catch(() => MapOffline), {
   ssr: false,
   loading: () => <div className="h-[60vh] w-full animate-pulse rounded-lg bg-slate-100" />,
 });
@@ -36,9 +39,8 @@ export default function MapPage() {
   const [filter, setFilter] = useState<"all" | "visited" | "not_visited">("all");
 
   useEffect(() => {
-    fetch("/api/map")
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((d) => setSites(d.sites))
+    getCachedJson<{ sites: NonNullable<typeof sites> }>("/api/map")
+      .then(({ data }) => setSites(data.sites))
       .catch(() => setError("Could not load the site map."));
   }, []);
 
@@ -66,7 +68,7 @@ export default function MapPage() {
             subtitle: s.client,
             site: s.site!,
             lines: [visitLine(s)],
-            link: { href: `/projects/${s.id}`, text: "Open project" },
+            link: { href: projectHref(s.id), text: "Open project" },
           }),
       })),
     [located]
@@ -166,7 +168,7 @@ export default function MapPage() {
           <ul className="flex flex-col gap-1">
             {unlocated.map((s) => (
               <li key={s.id}>
-                <Link href={`/projects/${s.id}`} className="text-sm text-aqua underline">
+                <Link href={projectHref(s.id)} className="text-sm text-aqua underline">
                   {s.project_code} — {s.project_name}
                 </Link>
               </li>

@@ -69,7 +69,10 @@ export function AppNav({ isAdmin }: { isAdmin: boolean }) {
     >
       <ul className="mx-auto flex max-w-2xl">
         {items.map((item) => {
-          const active = pathname === item.href || pathname.startsWith(item.href + "/");
+          const active =
+            pathname === item.href ||
+            pathname.startsWith(item.href + "/") ||
+            (item.href === "/projects" && (pathname === "/project" || pathname === "/visit"));
           return (
             <li key={item.href} className="flex-1">
               <Link

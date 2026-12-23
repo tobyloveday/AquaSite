@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { projectHref } from "@/lib/links";
 import Link from "next/link";
+import { getCachedJson, readCache } from "@/lib/offline/cached-json";
 
 type Project = {
   id: string;
@@ -18,14 +20,25 @@ export default function ProjectsPage() {
   const [error, setError] = useState<string | null>(null);
 
   async function loadProjects(query: string) {
-    const res = await fetch(`/api/projects?q=${encodeURIComponent(query)}`);
-    if (!res.ok) {
-      setError("Could not load projects.");
-      return;
+    try {
+      const { data } = await getCachedJson<{ projects: Project[] }>(`/api/projects?q=${encodeURIComponent(query)}`);
+      setProjects(data.projects);
+      setError(null);
+    } catch {
+      // No signal for this search: search the full list saved on the phone.
+      const all = await readCache<{ projects: Project[] }>("/api/projects?q=");
+      if (!all) {
+        setError("Could not load projects.");
+        return;
+      }
+      const q = query.trim().toLowerCase();
+      setProjects(
+        all.projects.filter((p) =>
+          [p.project_code, p.project_name, p.client, p.location].some((f) => f?.toLowerCase().includes(q))
+        )
+      );
+      setError(null);
     }
-    const data = await res.json();
-    setProjects(data.projects);
-    setError(null);
   }
 
   useEffect(() => {
@@ -77,7 +90,7 @@ export default function ProjectsPage() {
           {projects.map((project) => (
             <li key={project.id}>
               <Link
-                href={`/projects/${project.id}`}
+                href={projectHref(project.id)}
                 className="block rounded-md border border-slate-200 p-4 hover:border-aqua"
               >
                 <p className="font-medium text-slate-900">

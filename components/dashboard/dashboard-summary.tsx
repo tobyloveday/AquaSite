@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { MapOffline } from "@/components/map/map-offline";
+import { projectHref, visitHref } from "@/lib/links";
 import Link from "next/link";
+import { getCachedJson } from "@/lib/offline/cached-json";
 import dynamic from "next/dynamic";
 import { formatUkDate } from "@/lib/site-notes";
 import { BarList, ChartCard, MonthlyColumns, StatTile } from "./charts";
 import type { MapSite } from "./visits-map";
 
-const VisitsMap = dynamic(() => import("./visits-map"), {
+const VisitsMap = dynamic(() => import("./visits-map").catch(() => ({ default: MapOffline })), {
   ssr: false,
   loading: () => <div className="h-64 w-full animate-pulse rounded-md bg-slate-100" />,
 });
@@ -26,9 +29,8 @@ export function DashboardSummary() {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    fetch("/api/dashboard")
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then(setData)
+    getCachedJson<Summary>("/api/dashboard")
+      .then(({ data }) => setData(data))
       .catch(() => setFailed(true));
   }, []);
 
@@ -86,7 +88,7 @@ export function DashboardSummary() {
                   key: p.id,
                   label: p.label,
                   value: p.visits,
-                  href: `/projects/${p.id}`,
+                  href: projectHref(p.id),
                 }))}
               />
             </ChartCard>
@@ -98,7 +100,7 @@ export function DashboardSummary() {
               {data.recent.map((v) => (
                 <li key={v.id}>
                   <Link
-                    href={`/projects/${v.projectId}/visits/${v.id}`}
+                    href={visitHref(v.id)}
                     className="flex items-center justify-between gap-3 py-2"
                   >
                     <span className="min-w-0">

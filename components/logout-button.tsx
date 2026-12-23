@@ -1,12 +1,22 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { clearOfflineData, pendingCount } from "@/lib/offline/queue";
 
 export default function LogoutButton() {
   const router = useRouter();
 
   async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
+    const waiting = await pendingCount().catch(() => 0);
+    if (
+      waiting > 0 &&
+      !window.confirm(
+        `${waiting} item${waiting === 1 ? " hasn’t" : "s haven’t"} uploaded yet. Logging out deletes ${waiting === 1 ? "it" : "them"} from this phone. Log out anyway?`
+      )
+    )
+      return;
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+    await clearOfflineData();
     router.push("/login");
     router.refresh();
   }

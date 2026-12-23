@@ -5,12 +5,13 @@
 // controls to set it here.
 
 import { useMemo, useState } from "react";
+import { MapOffline } from "@/components/map/map-offline";
 import dynamic from "next/dynamic";
 import { formatUkDateTime } from "@/lib/site-notes";
 import { directionsUrl, w3wUrl, type SiteLocation } from "@/lib/site-location-types";
 import type { MapMarker } from "./site-map";
 
-const SiteMap = dynamic(() => import("./site-map").then((m) => m.SiteMap), {
+const SiteMap = dynamic(() => import("./site-map").then((m) => m.SiteMap).catch(() => MapOffline), {
   ssr: false,
   loading: () => <div className="h-48 w-full animate-pulse rounded-md bg-slate-100" />,
 });
