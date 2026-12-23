@@ -16,8 +16,9 @@ const MIME: Record<Format, string> = {
 const EMAIL_LIMIT = 20 * 1024 * 1024;
 
 type Props = {
-  // Saves any unsaved edits and returns the latest visit from the server.
-  prepare: () => Promise<FullVisit | null>;
+  // Saves any unsaved edits and returns the latest visit from the server,
+  // or why it couldn't.
+  prepare: () => Promise<FullVisit | string>;
 };
 
 export function ReportPanel({ prepare }: Props) {
@@ -35,8 +36,8 @@ export function ReportPanel({ prepare }: Props) {
     try {
       setProgress("Saving changes…");
       const visit = await prepare();
-      if (!visit) {
-        setError("Couldn't save your changes, so the report wasn't created. Check your signal and try again.");
+      if (typeof visit === "string") {
+        setError(visit);
         return;
       }
 

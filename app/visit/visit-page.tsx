@@ -129,6 +129,7 @@ export default function VisitPage({ visitId }: { visitId: string }) {
   // Latest state for use inside async callbacks.
   const visitRef = useRef(visit);
   const detailsRef = useRef(details);
+  const saveError = useRef<string | null>(null);
   const draftsRef = useRef(drafts);
   visitRef.current = visit;
   detailsRef.current = details;
@@ -341,7 +342,11 @@ export default function VisitPage({ visitId }: { visitId: string }) {
           body: JSON.stringify(current),
           keepalive: true,
         });
-        if (!res.ok) throw new Error();
+        if (!res.ok) {
+          const body = (await res.json().catch(() => null)) as { error?: string } | null;
+          saveError.current = body?.error ?? `The server refused the save (${res.status}).`;
+          throw new Error();
+        }
         const data = (await res.json()) as { visit: FullVisit };
         // Keep what's on screen (the user may have typed more meanwhile);
         // only the saved copy changes.
@@ -367,7 +372,8 @@ export default function VisitPage({ visitId }: { visitId: string }) {
     if (pending) await pending;
     const draft = draftsRef.current[id];
     const photo = visitRef.current?.photos.find((p) => p.id === id);
-    if (!draft || !photo) return false;
+    // Nothing to save: no edits, or the photo has gone.
+    if (!draft || !photo) return true;
     if (same(cleanDraft(draft), savedDraftOf(photo))) return true;
     const run = (async () => {
       setSavingPhotos((s) => ({ ...s, [id]: true }));
@@ -378,7 +384,11 @@ export default function VisitPage({ visitId }: { visitId: string }) {
           body: JSON.stringify(draft),
           keepalive: true,
         });
-        if (!res.ok) throw new Error();
+        if (!res.ok) {
+          const body = (await res.json().catch(() => null)) as { error?: string } | null;
+          saveError.current = `A photo description couldn’t be saved: ${body?.error ?? `server error ${res.status}`}`;
+          throw new Error();
+        }
         const data = (await res.json()) as { photo: PhotoDraft & { id: string } };
         const saved = savedDraftOf(data.photo);
         setVisit((v) =>
@@ -410,14 +420,25 @@ export default function VisitPage({ visitId }: { visitId: string }) {
     return results.every(Boolean);
   }
 
-  async function saveAll(): Promise<FullVisit | null> {
+  // The latest visit from the server, or the reason it can't be had.
+  async function saveAll(): Promise<FullVisit | string> {
+    const noSignal = "No signal right now, so the report wasn’t created. Try again when you have signal.";
     // Someone else's visit: nothing to save, just use the latest copy.
-    if (visit && !visit.can_edit) return reloadOnline();
-    if (!(await saveAllPending())) return null;
+    if (visit && !visit.can_edit) return (await reloadOnline()) ?? noSignal;
+    saveError.current = null;
+    if (!(await saveAllPending())) {
+      if (notUploadedRef.current) return "This visit hasn’t uploaded yet. Wait for signal, then try again.";
+      return saveError.current ?? "Couldn’t save your latest changes, so the report wasn’t created. Please try again.";
+    }
     // Photos still on the phone must upload first.
     await flushQueue();
-    if ((await refreshQueue()).length) return null;
-    return reloadOnline();
+    const left = await refreshQueue();
+    const failed = left.filter((i) => i.kind === "photo" && i.error).length;
+    if (failed) {
+      return `${failed} photo${failed === 1 ? "" : "s"} on this visit couldn’t upload. On the Photos tab, tap Try again or Remove photo, then create the report.`;
+    }
+    if (left.length) return "Photos are still uploading. Wait until they’ve finished, then try again.";
+    return (await reloadOnline()) ?? noSignal;
   }
 
   function onMarkupSaved(id: string, markup: Shape[], version: string) {
