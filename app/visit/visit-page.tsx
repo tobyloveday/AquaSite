@@ -10,7 +10,9 @@ import {
   formatUkDateTime,
   MAX_PHOTO_NOTES,
   noteText,
+  splitConditions,
   ukNowTime,
+  ukToday,
   type FullVisit,
   type VisitDetails,
 } from "@/lib/site-notes";
@@ -191,9 +193,15 @@ export default function VisitPage({ visitId }: { visitId: string }) {
     return () => window.removeEventListener(SYNC_EVENT, onSync);
   }, [refreshQueue, reload]);
 
+  // The phone's unsaved copy is checked once, when the visit first loads, so
+  // edits made since (such as the weather filling in) aren't mistaken for it.
+  const restoreChecked = useRef<string | null>(null);
+
   useEffect(() => {
     reload()
       .then((server) => {
+        if (restoreChecked.current === visitId) return;
+        restoreChecked.current = visitId;
         // Bring back edits kept on this phone that never reached the server.
         let backup: LocalBackup | null = null;
         try {
@@ -627,7 +635,15 @@ export default function VisitPage({ visitId }: { visitId: string }) {
 
       {tab === "notes" && <NotesForm value={details} onChange={setDetails} readOnly={!visit.can_edit} />}
 
-      {tab === "details" && <VisitInfoForm value={details} onChange={setDetails} readOnly={!visit.can_edit} />}
+      {tab === "details" && (
+        <VisitInfoForm
+          value={details}
+          onChange={setDetails}
+          readOnly={!visit.can_edit}
+          visitId={notUploaded ? undefined : visit.id}
+          autoWeather={!splitConditions(details.weather).weather && details.visit_date === ukToday() && !visit.ended_at}
+        />
+      )}
 
       {tab === "photos" && (
         <Card title={`Photos (${visit.photos.length + pendingPhotos.length})`}>

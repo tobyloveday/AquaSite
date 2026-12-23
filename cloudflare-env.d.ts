@@ -12,6 +12,9 @@ declare global {
     // Optional: what3words API key (Cloudflare secret). Without it, sites get
     // a grid reference but no what3words address.
     W3W_API_KEY?: string;
+    // Optional: Met Office Weather DataHub key (Cloudflare secret) for
+    // filling in a visit's weather. Without it, weather is picked by hand.
+    METOFFICE_API_KEY?: string;
   }
 }
 
