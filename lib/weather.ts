@@ -1,9 +1,10 @@
 // Current weather at a site from the Met Office Weather DataHub (Global Spot,
 // hourly site-specific forecast), turned into one of the visit's weather
 // options plus a short summary for the person on site.
-import { WEATHER_OPTIONS } from "@/lib/site-notes";
+import { GROUND_OPTIONS, WEATHER_OPTIONS } from "@/lib/site-notes";
 
 type WeatherOption = (typeof WEATHER_OPTIONS)[number];
+type GroundOption = (typeof GROUND_OPTIONS)[number];
 
 const MET_OFFICE_HOURLY = "https://data.hub.api.metoffice.gov.uk/sitespecific/v0/point/hourly";
 
@@ -48,6 +49,10 @@ export type HourForecast = {
   windGustSpeed10m?: number; // m/s
   probOfPrecipitation?: number; // %
   significantWeatherCode?: number;
+  minScreenAirTemp?: number;
+  precipitationRate?: number; // mm/h
+  totalSnowAmount?: number; // mm
+  screenRelativeHumidity?: number; // %
 };
 
 const mph = (ms: number) => Math.round(ms * 2.23694);
@@ -80,6 +85,19 @@ export function weatherOption(h: HourForecast): WeatherOption {
   return "Dry, overcast";
 }
 
+// A best guess at the ground from the weather now. The forecast doesn't
+// include rain already fallen, so the person on site should check it.
+export function groundOption(h: HourForecast): GroundOption {
+  const code = h.significantWeatherCode ?? -1;
+  const minTemp = Math.min(h.screenTemperature ?? 99, h.minScreenAirTemp ?? 99);
+  if ((code >= 22 && code <= 27) || (h.totalSnowAmount ?? 0) > 0) return "Snow covered";
+  if (minTemp <= 0) return "Frozen";
+  if ((code >= 12 && code <= 15) || code >= 28 || (h.precipitationRate ?? 0) >= 4) return "Wet";
+  if ((code >= 9 && code <= 11) || (code >= 16 && code <= 21)) return "Damp";
+  if (code === 5 || code === 6 || (h.screenRelativeHumidity ?? 0) >= 95) return "Damp";
+  return "Dry / firm";
+}
+
 export function weatherSummary(h: HourForecast): string {
   const parts: string[] = [];
   const name = CODE_NAMES[h.significantWeatherCode ?? -1];
@@ -109,7 +127,7 @@ export function currentHour(series: HourForecast[], now = Date.now()): HourForec
   return best;
 }
 
-export type SiteWeather = { option: WeatherOption; summary: string; time: string };
+export type SiteWeather = { option: WeatherOption; ground: GroundOption; summary: string; time: string };
 
 export class WeatherError extends Error {
   constructor(message: string, public status: number) {
@@ -139,5 +157,5 @@ export async function fetchSiteWeather(lat: number, lng: number, apiKey: string)
   const series = data?.features?.[0]?.properties?.timeSeries ?? [];
   const hour = currentHour(series);
   if (!hour) throw new WeatherError("No forecast for this site.", 502);
-  return { option: weatherOption(hour), summary: weatherSummary(hour), time: hour.time };
+  return { option: weatherOption(hour), ground: groundOption(hour), summary: weatherSummary(hour), time: hour.time };
 }

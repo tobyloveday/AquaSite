@@ -98,9 +98,12 @@ export function MonthlyColumns({ data }: { data: { month: string; visits: number
         </div>
       </div>
       <div className="ml-6 mt-1 flex gap-[2px]" aria-hidden="true">
-        {data.map((d, i) => (
-          <span key={d.month} className="flex-1 text-center text-[10px] text-slate-500">
-            {i % 2 === data.length % 2 ? monthName(d.month) : ""}
+        {data.map((d) => (
+          <span
+            key={d.month}
+            className="min-w-0 flex-1 text-center text-[9px] leading-tight tracking-tight text-slate-500 sm:text-[11px]"
+          >
+            {monthName(d.month)}
           </span>
         ))}
       </div>
