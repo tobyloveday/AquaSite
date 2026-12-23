@@ -44,6 +44,8 @@ export function VisitInfoForm({
   // Latest value, for when the weather lookup comes back.
   const latest = useRef({ value, onChange });
   latest.current = { value, onChange };
+  // What the Met Office filled in, so it can be shown as such.
+  const [filled, setFilled] = useState<Filled | null>(null);
 
   return (
     <Card title="Visit details">
@@ -80,20 +82,30 @@ export function VisitInfoForm({
 
         <AttendeesField value={value.attendees} onChange={(v) => set("attendees", v)} readOnly={readOnly} />
 
-        <ConditionsFields value={value.weather} onChange={(v) => set("weather", v)} />
-      </fieldset>
-
-      {visitId && !readOnly && (
-        <MetOfficeWeather
-          visitId={visitId}
-          auto={autoWeather}
-          onWeather={(option) => {
-            const { value: cur, onChange: change } = latest.current;
-            const { ground } = splitConditions(cur.weather);
-            change({ ...cur, weather: joinConditions(option, ground) });
-          }}
+        <ConditionsFields
+          value={value.weather}
+          onChange={(v) => set("weather", v)}
+          filled={filled}
+          metOffice={
+            visitId && !readOnly ? (
+              <MetOfficeWeather
+                visitId={visitId}
+                auto={autoWeather}
+                filled={!!filled}
+                onWeather={(w, mode) => {
+                  const { value: cur, onChange: change } = latest.current;
+                  const now = splitConditions(cur.weather);
+                  // Filling on its own only fills what's blank; the button replaces both.
+                  const weather = mode === "replace" || !now.weather ? w.option : now.weather;
+                  const ground = mode === "replace" || !now.ground ? w.ground : now.ground;
+                  setFilled({ weather: weather === w.option ? w.option : undefined, ground: ground === w.ground ? w.ground : undefined });
+                  change({ ...cur, weather: joinConditions(weather, ground) });
+                }}
+              />
+            ) : null
+          }
         />
-      )}
+      </fieldset>
     </Card>
   );
 }
@@ -276,17 +288,21 @@ function MicButton({ active, onClick, big = false }: { active: boolean; onClick:
   );
 }
 
-type SiteWeather = { option: string; summary: string; time: string };
+type SiteWeather = { option: string; ground: string; summary: string; time: string };
+type Filled = { weather?: string; ground?: string };
 
-// Looks up the weather at the site from the Met Office and fills it in.
+// Looks up the weather at the site from the Met Office and fills in the
+// weather and ground conditions.
 function MetOfficeWeather({
   visitId,
   auto,
+  filled,
   onWeather,
 }: {
   visitId: string;
   auto: boolean;
-  onWeather: (option: string) => void;
+  filled: boolean;
+  onWeather: (w: SiteWeather, mode: "blanks" | "replace") => void;
 }) {
   const [state, setState] = useState<
     | { kind: "idle" }
@@ -296,7 +312,7 @@ function MetOfficeWeather({
   >({ kind: "idle" });
   const tried = useRef(false);
 
-  const lookUp = async (fill: boolean) => {
+  const lookUp = async (mode: "blanks" | "replace") => {
     setState({ kind: "loading" });
     try {
       const res = await fetch(`/api/visits/${visitId}/weather`, { signal: AbortSignal.timeout(12000) });
@@ -306,7 +322,7 @@ function MetOfficeWeather({
         return;
       }
       setState({ kind: "done", weather: data.weather });
-      if (fill) onWeather(data.weather.option);
+      onWeather(data.weather, mode);
     } catch {
       setState({ kind: "error", message: "No signal: pick the weather by hand." });
     }
@@ -315,7 +331,7 @@ function MetOfficeWeather({
   useEffect(() => {
     if (auto && !tried.current && navigator.onLine) {
       tried.current = true;
-      void lookUp(true);
+      void lookUp("blanks");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auto]);
@@ -325,24 +341,42 @@ function MetOfficeWeather({
 
   const at = (iso: string) =>
     new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+  const done = state.kind === "done" && filled;
 
   return (
-    <div className="mt-3 flex flex-col gap-1.5 rounded-md bg-aqua-light/30 p-3 text-sm" data-testid="met-office">
+    <div
+      className={`flex flex-col gap-2 rounded-md border p-3 text-sm ${
+        done ? "border-aqua-green/50 bg-aqua-green/10" : "border-aqua/20 bg-aqua-light/30"
+      }`}
+      data-testid="met-office"
+      aria-live="polite"
+    >
       {state.kind === "done" && (
-        <p className="text-slate-700">
-          <span className="font-medium text-aqua">Met Office forecast for the site, {at(state.weather.time)}:</span>{" "}
-          {state.weather.summary}
-        </p>
+        <>
+          <p className="font-semibold text-aqua">
+            {done ? "✓ Filled in from the Met Office" : "Met Office forecast"}
+            <span className="font-normal text-slate-600"> · site forecast for {at(state.weather.time)}</span>
+          </p>
+          <p className="text-slate-700">{state.weather.summary}</p>
+          <p className="text-xs text-slate-500">Ground conditions are a best guess from the weather. Check on site.</p>
+        </>
+      )}
+      {state.kind === "idle" && (
+        <p className="text-slate-600">Fill in the weather and ground conditions from the Met Office forecast for this site.</p>
       )}
       {state.kind === "error" && <p className="text-slate-600">{state.message}</p>}
       {!(state.kind === "error" && state.code === "no_location") && (
         <button
           type="button"
-          onClick={() => void lookUp(true)}
+          onClick={() => void lookUp("replace")}
           disabled={state.kind === "loading"}
-          className="self-start rounded-md border border-aqua/40 bg-white px-3 py-1.5 font-medium text-aqua disabled:opacity-50"
+          className="self-start rounded-md border border-aqua/40 bg-white px-3 py-2 font-medium text-aqua disabled:opacity-50"
         >
-          {state.kind === "loading" ? "Checking the Met Office…" : "☁️ Fill weather from Met Office"}
+          {state.kind === "loading"
+            ? "Checking the Met Office…"
+            : state.kind === "done"
+              ? "↻ Check Met Office again"
+              : "☁️ Fill from Met Office"}
         </button>
       )}
     </div>
@@ -454,12 +488,15 @@ function SelectWithOther({
   value,
   onChange,
   otherPlaceholder,
+  fromMetOffice = false,
 }: {
   label: string;
   options: readonly string[];
   value: string;
   onChange: (v: string) => void;
   otherPlaceholder: string;
+  // Filled in by the Met Office lookup and not changed since.
+  fromMetOffice?: boolean;
 }) {
   const isListed = options.includes(value);
   const [otherChosen, setOtherChosen] = useState(!!value && !isListed);
@@ -477,7 +514,7 @@ function SelectWithOther({
             onChange(e.target.value);
           }
         }}
-        className={inputClass}
+        className={`${inputClass} ${fromMetOffice ? "border-aqua-green bg-aqua-green/10 ring-1 ring-aqua-green" : ""}`}
       >
         <option value="">Select…</option>
         {options.map((o) => (
@@ -487,6 +524,11 @@ function SelectWithOther({
         ))}
         <option value={OTHER}>Other…</option>
       </select>
+      {fromMetOffice && (
+        <span className="mt-1 block text-xs font-medium text-aqua" data-testid="from-met-office">
+          ✓ From the Met Office
+        </span>
+      )}
       {selectValue === OTHER && (
         <input
           type="text"
@@ -500,23 +542,36 @@ function SelectWithOther({
   );
 }
 
-function ConditionsFields({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function ConditionsFields({
+  value,
+  onChange,
+  filled,
+  metOffice,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  filled?: Filled | null;
+  metOffice?: React.ReactNode;
+}) {
   const { weather, ground } = splitConditions(value);
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <div className="flex flex-col gap-3">
       <SelectWithOther
         label="Weather"
         options={WEATHER_OPTIONS}
         value={weather}
         onChange={(w) => onChange(joinConditions(w, ground))}
         otherPlaceholder="Describe the weather"
+        fromMetOffice={!!weather && filled?.weather === weather}
       />
+      {metOffice}
       <SelectWithOther
         label="Ground conditions"
         options={GROUND_OPTIONS}
         value={ground}
         onChange={(g) => onChange(joinConditions(weather, g))}
         otherPlaceholder="Describe the ground conditions"
+        fromMetOffice={!!ground && filled?.ground === ground}
       />
     </div>
   );
