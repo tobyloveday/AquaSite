@@ -75,7 +75,12 @@ async function page(request) {
     if (res.ok && !res.redirected && res.type === "basic") await cache.put(pageKey(url), res.clone());
     return res;
   } catch {
-    return (await cache.match(pageKey(url), { ignoreVary: true })) || offlinePage();
+    return (
+      (await cache.match(pageKey(url), { ignoreVary: true })) ||
+      // The app's front door: open the dashboard when there's no signal.
+      (url.pathname === "/" ? await cache.match(url.origin + "/dashboard", { ignoreVary: true }) : undefined) ||
+      offlinePage()
+    );
   }
 }
 

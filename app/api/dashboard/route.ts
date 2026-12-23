@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { countyAt } from "@/lib/geo/county";
 import { getDb } from "@/lib/db";
 import { getSessionFromRequest } from "@/lib/auth";
 import { firstName } from "@/lib/names";
@@ -59,7 +60,7 @@ export async function GET(request: NextRequest) {
          GROUP BY p.id ORDER BY visits DESC, p.project_code LIMIT 5`
       ).bind(org),
       db.prepare(
-        `SELECT p.location, COUNT(*) AS visits ${V} GROUP BY p.id`
+        `SELECT p.site_lat AS lat, p.site_lng AS lng, COUNT(*) AS visits ${V} GROUP BY p.id`
       ).bind(org),
       db.prepare(
         `SELECT v.id, p.id AS project_id, p.project_code, p.project_name, u.name, ${vdate} AS date,
@@ -78,18 +79,21 @@ export async function GET(request: NextRequest) {
   const rows = (r: D1Result) => (r.results ?? []) as Row[];
   const t = rows(totals)[0] ?? {};
   const pr = rows(projects)[0] ?? {};
-  // Areas: group on the town part of the free-text location ("Leeds, UK" → "Leeds").
-  const areaMap = new Map<string, { label: string; visits: number }>();
+  // Areas: the county each project's site location falls in.
+  const areaMap = new Map<string, number>();
+  let unlocatedVisits = 0;
   for (const r of rows(areas)) {
-    const label = String(r.location ?? "").split(",")[0].trim() || "Not set";
-    const key = label.toLowerCase();
-    const a = areaMap.get(key) ?? { label, visits: 0 };
-    a.visits += Number(r.visits);
-    areaMap.set(key, a);
+    const county = r.lat != null && r.lng != null ? countyAt(Number(r.lat), Number(r.lng)) : null;
+    if (!county) {
+      unlocatedVisits += Number(r.visits);
+      continue;
+    }
+    areaMap.set(county, (areaMap.get(county) ?? 0) + Number(r.visits));
   }
-  const topAreas = [...areaMap.values()]
+  const topAreas = [...areaMap.entries()]
+    .map(([label, visits]) => ({ label, visits }))
     .sort((a, b) => b.visits - a.visits || a.label.localeCompare(b.label))
-    .slice(0, 5);
+    .slice(0, 6);
 
   const byMonth = new Map(rows(monthly).map((r) => [r.month as string, Number(r.visits)]));
 
@@ -109,6 +113,7 @@ export async function GET(request: NextRequest) {
       visits: Number(r.visits),
     })),
     areas: topAreas,
+    unlocatedVisits,
     recent: rows(recent).map((r) => ({
       id: r.id as string,
       projectId: r.project_id as string,

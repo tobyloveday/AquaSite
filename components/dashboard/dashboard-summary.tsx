@@ -20,6 +20,7 @@ type Summary = {
   monthly: { month: string; visits: number }[];
   projects: { id: string; label: string; visits: number }[];
   areas: { label: string; visits: number }[];
+  unlocatedVisits: number;
   recent: { id: string; projectId: string; project: string; name: string; date: string; finished: boolean }[];
   sites: MapSite[];
 };
@@ -78,8 +79,18 @@ export function DashboardSummary() {
           </ChartCard>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <ChartCard title="Most visited areas" subtitle="By project location">
-              <BarList rows={data.areas.map((a) => ({ key: a.label, label: a.label, value: a.visits }))} />
+            <ChartCard title="Most visited counties" subtitle="From each project’s site location">
+              {data.areas.length > 0 ? (
+                <BarList rows={data.areas.map((a) => ({ key: a.label, label: a.label, value: a.visits }))} />
+              ) : (
+                <p className="text-sm text-slate-500">No projects with a site location yet.</p>
+              )}
+              {data.unlocatedVisits > 0 && (
+                <p className="mt-2 text-xs text-slate-500">
+                  {data.unlocatedVisits} visit{data.unlocatedVisits === 1 ? " is" : "s are"} on projects with no site
+                  location, so not counted here.
+                </p>
+              )}
             </ChartCard>
 
             <ChartCard title="Most visited projects">
