@@ -89,7 +89,7 @@ export function OfflineSync({ userName }: { userName: string }) {
     };
   }, []);
 
-  if (pathname.startsWith("/login")) return null;
+  if (pathname === "/" || pathname.startsWith("/login")) return null;
   const noSignal = !online || stuck;
   const waiting = pending - failed;
   if (!noSignal && pending === 0) return null;

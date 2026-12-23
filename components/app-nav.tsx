@@ -52,7 +52,7 @@ const icons = {
 export function AppNav({ isAdmin }: { isAdmin: boolean }) {
   const pathname = usePathname();
   const firstLogin = useSearchParams().get("first") === "1";
-  if (pathname.startsWith("/login") || (pathname.startsWith("/account") && firstLogin)) return null;
+  if (pathname === "/" || pathname.startsWith("/login") || (pathname.startsWith("/account") && firstLogin)) return null;
 
   const items: Item[] = [
     { href: "/dashboard", label: "Home", icon: icons.home },
