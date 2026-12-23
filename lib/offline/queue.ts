@@ -77,6 +77,30 @@ export async function updateQueuedPhoto(photoId: string, patch: Partial<Pick<Que
   return true;
 }
 
+// Clears an upload error so the item is tried again on the next upload.
+export async function retryQueued(key: string) {
+  const item = await idbGet<QueueItem>("queue", key);
+  if (!item) return;
+  await idbPut("queue", { ...item, error: undefined });
+  notify();
+}
+
+// A copy of the photo's bytes held by the app itself. The file a phone hands
+// over can point at a temporary file the phone later tidies away, which
+// leaves nothing (or half a file) to upload.
+export async function ownCopy(blob: Blob): Promise<Blob> {
+  const bytes = await blob.arrayBuffer();
+  if (!bytes.byteLength) throw new Error("empty photo");
+  return new Blob([bytes], { type: blob.type || "image/jpeg" });
+}
+
+export const UNREADABLE_PHOTO = "The phone no longer has this photo. Remove it and add it again.";
+
+// Errors from a broken upload rather than a refusal: worth trying again.
+// Each is retried once per app load.
+const RETRYABLE = ["Expected multipart form data.", "The photo didn’t arrive in one piece. Tap Try again."];
+const retried = new Set<string>();
+
 export async function removeFromQueue(key: string) {
   await idbDelete("queue", key);
   notify();
@@ -156,11 +180,18 @@ async function send(url: string, init: RequestInit, ms = 20000): Promise<Respons
 async function failure(item: QueueItem, res: Response) {
   const data = (await res.json().catch(() => null)) as { error?: string } | null;
   await idbPut("queue", { ...item, error: data?.error ?? `Upload refused (${res.status}).` });
+  notify();
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 async function flushOnce(): Promise<boolean> {
+  for (const item of await queueItems()) {
+    if (item.error && RETRYABLE.includes(item.error) && !retried.has(item.key)) {
+      retried.add(item.key);
+      await idbPut("queue", { ...item, error: undefined });
+    }
+  }
   const items = await queueItems();
   const failedVisits = new Set(items.filter((i) => i.kind === "visit" && i.error).map((i) => i.visitId));
   const waitingVisits = new Set(items.filter((i) => i.kind === "visit").map((i) => i.visitId));
@@ -185,8 +216,16 @@ async function flushOnce(): Promise<boolean> {
 
     for (const item of items.filter((i) => i.kind === "photo" && !i.error) as QueuedPhoto[]) {
       if (waitingVisits.has(item.visitId)) continue;
+      let photo: Blob;
+      try {
+        photo = await ownCopy(item.blob);
+      } catch {
+        await idbPut("queue", { ...item, error: UNREADABLE_PHOTO });
+        notify();
+        continue;
+      }
       const form = new FormData();
-      form.append("photo", item.blob, `${item.photoId}.jpg`);
+      form.append("photo", photo, `${item.photoId}.jpg`);
       form.append("clientId", item.photoId);
       form.append("notes", item.notes);
       form.append("capturedAt", item.capturedAt);
