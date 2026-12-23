@@ -44,3 +44,20 @@ canvas {
     font-size: max(16px, 1em);
   }
 }
+
+/* Text boxes keep a visible scroll bar, so it's clear there's more below. */
+.note-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #39a1cb #e2e8f0;
+}
+.note-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+.note-scroll::-webkit-scrollbar-track {
+  background: #e2e8f0;
+  border-radius: 4px;
+}
+.note-scroll::-webkit-scrollbar-thumb {
+  background: #39a1cb;
+  border-radius: 4px;
+}

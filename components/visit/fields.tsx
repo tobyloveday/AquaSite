@@ -2,7 +2,7 @@
 
 // Small form building blocks shared by the visit screens.
 
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 export const inputClass =
   "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-base focus:border-aqua focus:outline-none focus:ring-1 focus:ring-aqua";
@@ -28,34 +28,86 @@ export function Card({ title, children, right }: { title: string; children: Reac
   );
 }
 
-// A textarea that grows to fit what's typed, so long notes don't need
-// scrolling inside a tiny box.
+// Height of a finished box, so long notes don't take over the page.
+const COLLAPSED_PX = 136;
+
+// A text box that grows as you type or talk, then shrinks back to a fixed
+// size when you've finished. A finished box that holds more than it shows
+// scrolls, and "Show all" jumps to the end to carry on writing.
 export function AutoTextarea({
   minRows = 3,
   className = inputClass,
   textareaRef,
+  active = false,
+  onFocus,
+  onBlur,
   ...props
 }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & {
   minRows?: number;
   textareaRef?: React.MutableRefObject<HTMLTextAreaElement | null>;
+  // Being dictated into: stay open even without the keyboard up.
+  active?: boolean;
 }) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
+  const [focused, setFocused] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  const open = focused || active;
+
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${el.scrollHeight + 2}px`;
-  }, [props.value]);
+    const full = el.scrollHeight + 2;
+    const max = open ? Math.max(COLLAPSED_PX, Math.round(window.innerHeight * 0.55)) : Math.max(COLLAPSED_PX, el.offsetHeight);
+    const height = Math.min(full, max);
+    el.style.height = `${height}px`;
+    el.style.overflowY = full > height ? "auto" : "hidden";
+    setOverflowing(!open && full > height);
+    // Dictating, or finished: keep the newest lines in view.
+    if (!focused) el.scrollTop = el.scrollHeight;
+  }, [props.value, open, active, focused]);
+
+  function showAll() {
+    const el = ref.current;
+    if (!el) return;
+    el.focus();
+    const end = el.value.length;
+    el.setSelectionRange(end, end);
+    requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight;
+    });
+  }
+
   return (
-    <textarea
-      ref={(el) => {
-        ref.current = el;
-        if (textareaRef) textareaRef.current = el;
-      }}
-      rows={minRows}
-      className={`${className} resize-none overflow-hidden`}
-      {...props}
-    />
+    <div className="flex w-full min-w-0 flex-col gap-1">
+      <textarea
+        ref={(el) => {
+          ref.current = el;
+          if (textareaRef) textareaRef.current = el;
+        }}
+        rows={minRows}
+        className={`${className} note-scroll resize-none`}
+        onFocus={(e) => {
+          setFocused(true);
+          onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          onBlur?.(e);
+        }}
+        {...props}
+      />
+      {overflowing && (
+        <button
+          type="button"
+          onClick={showAll}
+          className="w-fit text-xs font-medium text-aqua underline"
+          data-testid="show-all"
+        >
+          Show all ↓
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -70,7 +122,9 @@ export function NoteBox({
   id,
   placeholder,
   side,
+  active,
 }: {
+  active?: boolean;
   value: string;
   onValueChange: (text: string) => void;
   minRows?: number;
@@ -141,6 +195,7 @@ export function NoteBox({
           value={value}
           onChange={(e) => onValueChange(e.target.value)}
           onKeyDown={onKeyDown}
+          active={active}
         />
         <button
           type="button"
