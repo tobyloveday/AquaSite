@@ -73,7 +73,7 @@ export async function POST(
 
   const formData = await request.formData().catch(() => null);
   if (!formData) {
-    return NextResponse.json({ error: "Expected multipart form data." }, { status: 400 });
+    return NextResponse.json({ error: "The photo didn’t arrive in one piece. Tap Try again." }, { status: 400 });
   }
 
   const photo = formData.get("photo");

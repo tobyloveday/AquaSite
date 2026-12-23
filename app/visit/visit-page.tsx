@@ -33,7 +33,11 @@ import {
   backupKey,
   dropOfflineVisit,
   flushQueue,
+  ownCopy,
   queueItems,
+  removeFromQueue,
+  retryQueued,
+  UNREADABLE_PHOTO,
   updateQueuedPhoto,
   visitUrl,
   type LocalBackup,
@@ -437,7 +441,13 @@ export default function VisitPage({ visitId }: { visitId: string }) {
 
     for (const [i, file] of files.entries()) {
       setUploadStatus(files.length > 1 ? `Preparing ${i + 1} of ${files.length}…` : "Preparing photo…");
-      const photo = await compressPhoto(file);
+      let photo: Blob;
+      try {
+        photo = await ownCopy(await compressPhoto(file));
+      } catch {
+        setError("Couldn’t read that photo from the phone. Please try adding it again.");
+        continue;
+      }
       // Camera shots are timestamped now; library photos keep their file date
       // where the browser provides one.
       const fileTime = file.lastModified && file.lastModified <= Date.now() ? file.lastModified : Date.now();
@@ -773,6 +783,24 @@ function PendingPhoto({ item, offline }: { item: QueuedPhoto; offline: boolean }
           {item.error ? "Couldn’t upload" : offline ? "Waiting for signal" : "Uploading…"}
         </span>
       </div>
+      {item.error && (
+        <div className="flex flex-col gap-2 rounded-md bg-red-50 p-2 text-sm text-red-700">
+          <p>{item.error}</p>
+          <div className="flex gap-2">
+            {item.error !== UNREADABLE_PHOTO && (
+              <button type="button" onClick={() => void retryQueued(item.key).then(() => flushQueue())}
+                className="rounded-md bg-aqua px-3 py-1.5 font-semibold text-white">
+                Try again
+              </button>
+            )}
+            <button type="button"
+              onClick={() => { if (confirm("Remove this photo from the visit?")) void removeFromQueue(item.key); }}
+              className="rounded-md border border-red-300 bg-white px-3 py-1.5 font-semibold text-red-700">
+              Remove photo
+            </button>
+          </div>
+        </div>
+      )}
       {src && <img src={src} alt="New site photo" className="max-h-80 w-full rounded-md bg-slate-100 object-contain" />}
       <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
         Description
