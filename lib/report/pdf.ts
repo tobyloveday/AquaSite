@@ -12,6 +12,7 @@ import {
   noteSections,
   photoDimensionLines,
   photoHeading,
+  imageSections,
   photoLocation,
   reportTitle,
   type ReportImage,
@@ -223,42 +224,51 @@ export async function buildPdf(
     writeText("None recorded.", { italic: true, color: GREY });
   }
 
-  // 3. Photo log — keep the heading on the same page as the first photo.
-  ensureSpace(visit.photos.length ? 16 + 8 + 95 : 16);
-  sectionHeading(3, `Photo log (${visit.photos.length})`);
-  if (visit.photos.length === 0) {
-    writeText("None recorded.", { italic: true, color: GREY });
+  // 3 Photo log, then Sketches and Paper notes when there are any. Keep each
+  // heading on the same page as its first picture.
+  for (const sec of imageSections(visit)) {
+    ensureSpace(sec.photos.length ? 16 + 8 + 95 : 16);
+    sectionHeading(sec.num, sec.title);
+    if (sec.photos.length === 0) {
+      writeText("None recorded.", { italic: true, color: GREY });
+    }
+
+    sec.photos.forEach((photo, index) => {
+      const image = images.get(photo.id);
+      // ~2 photos per A4 page.
+      const maxImgH = 95;
+      let imgW = 0;
+      let imgH = 0;
+      if (image) {
+        const scale = Math.min(CONTENT_W / image.width, maxImgH / image.height);
+        imgW = image.width * scale;
+        imgH = image.height * scale;
+      }
+
+      // Keep the heading with its photo.
+      ensureSpace(8 + (image ? imgH : 6));
+      y += 3;
+      writeText(photoHeading(photo, index), { bold: true, color: NAVY_DARK, gap: 1.5 });
+
+      if (image) {
+        doc.addImage(image.dataUrl, "JPEG", MARGIN, y, imgW, imgH, undefined, "FAST");
+        y += imgH + 2;
+      } else {
+        writeText("[Photo could not be included]", { italic: true, color: GREY });
+      }
+
+      if (photo.notes.trim()) writeText(photo.notes);
+      if (photo.kind === "paper" && photo.transcript.trim()) {
+        ensureSpace(12);
+        y += 1;
+        writeText("Typed-up notes", { size: 10.5, bold: true, color: NAVY_DARK, gap: 1 });
+        writeText(photo.transcript, { gap: 1.5 });
+      }
+      for (const line of photoDimensionLines(photo)) writeText(line, { gap: 0.5, indent: 5, bullet: true });
+      const loc = photoLocation(photo);
+      if (loc) writeText(loc, { size: 8, color: GREY });
+    });
   }
-
-  visit.photos.forEach((photo, index) => {
-    const image = images.get(photo.id);
-    // ~2 photos per A4 page.
-    const maxImgH = 95;
-    let imgW = 0;
-    let imgH = 0;
-    if (image) {
-      const scale = Math.min(CONTENT_W / image.width, maxImgH / image.height);
-      imgW = image.width * scale;
-      imgH = image.height * scale;
-    }
-
-    // Keep the heading with its photo.
-    ensureSpace(8 + (image ? imgH : 6));
-    y += 3;
-    writeText(photoHeading(photo, index), { bold: true, color: NAVY_DARK, gap: 1.5 });
-
-    if (image) {
-      doc.addImage(image.dataUrl, "JPEG", MARGIN, y, imgW, imgH, undefined, "FAST");
-      y += imgH + 2;
-    } else {
-      writeText("[Photo could not be included]", { italic: true, color: GREY });
-    }
-
-    if (photo.notes.trim()) writeText(photo.notes);
-    for (const line of photoDimensionLines(photo)) writeText(line, { gap: 0.5, indent: 5, bullet: true });
-    const loc = photoLocation(photo);
-    if (loc) writeText(loc, { size: 8, color: GREY });
-  });
 
   // Logo and company footer on every page; the "generated" line sits just
   // above the last page's footer so it never spills onto a page of its own.

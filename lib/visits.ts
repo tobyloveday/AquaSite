@@ -1,5 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import {
+  photoKind,
   cleanActions,
   cleanDimensions,
   cleanNotes,
@@ -79,6 +80,8 @@ type VisitRow = {
 
 type PhotoRow = {
   id: string;
+  kind: string | null;
+  transcript: string | null;
   latitude: number | null;
   longitude: number | null;
   notes: string | null;
@@ -126,7 +129,7 @@ export async function loadFullVisit(
 
   const { results } = await db
     .prepare(
-      `SELECT id, latitude, longitude, notes, captured_at, dimensions_json,
+      `SELECT id, kind, transcript, latitude, longitude, notes, captured_at, dimensions_json,
               annotations_json, annotated_at
        FROM photos WHERE visit_id = ? ORDER BY captured_at ASC`
     )
@@ -158,6 +161,8 @@ export async function loadFullVisit(
     },
     photos: results.map((p) => ({
       id: p.id,
+      kind: photoKind(p.kind),
+      transcript: p.transcript ?? "",
       latitude: p.latitude,
       longitude: p.longitude,
       notes: p.notes ?? "",

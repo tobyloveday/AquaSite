@@ -77,8 +77,18 @@ export type ProjectInfo = {
   location: string;
 };
 
+// photo: a site photo · sketch: a photo of a hand-drawn sketch ·
+// paper: a photo of handwritten notes, with the text read from it.
+export const PHOTO_KINDS = ["photo", "sketch", "paper"] as const;
+export type PhotoKind = (typeof PHOTO_KINDS)[number];
+export const photoKind = (v: unknown): PhotoKind =>
+  (PHOTO_KINDS as readonly unknown[]).includes(v) ? (v as PhotoKind) : "photo";
+export const MAX_TRANSCRIPT = 20000;
+
 export type VisitPhoto = {
   id: string;
+  kind: PhotoKind;
+  transcript: string;
   latitude: number | null;
   longitude: number | null;
   notes: string;

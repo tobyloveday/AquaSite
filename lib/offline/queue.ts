@@ -6,6 +6,7 @@ import {
   cleanVisitDetails,
   type Dimension,
   type FullVisit,
+  type PhotoKind,
   type ProjectInfo,
   type VisitDetails,
 } from "@/lib/site-notes";
@@ -25,6 +26,8 @@ export type QueuedPhoto = Base & {
   photoId: string;
   visitId: string;
   blob: Blob;
+  // Missing on photos queued before sketches and paper notes existed.
+  photoKind?: PhotoKind;
   capturedAt: string;
   latitude: number | null;
   longitude: number | null;
@@ -43,7 +46,7 @@ export const visitUrl = (id: string) => `/api/visits/${id}`;
 
 export type LocalBackup = {
   details: VisitDetails;
-  drafts: Record<string, { notes: string; dimensions: Dimension[] }>;
+  drafts: Record<string, { notes: string; dimensions: Dimension[]; transcript?: string }>;
   base: { details: VisitDetails; photos: Record<string, { notes: string; dimensions: Dimension[] }> };
 };
 const BACKUP_PREFIX = "aquasite-unsaved-";
@@ -227,6 +230,7 @@ async function flushOnce(): Promise<boolean> {
       const form = new FormData();
       form.append("photo", photo, `${item.photoId}.jpg`);
       form.append("clientId", item.photoId);
+      form.append("kind", item.photoKind ?? "photo");
       form.append("notes", item.notes);
       form.append("capturedAt", item.capturedAt);
       if (item.latitude != null && item.longitude != null) {

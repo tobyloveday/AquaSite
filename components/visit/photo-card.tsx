@@ -11,7 +11,13 @@ import {
 } from "@/lib/site-notes";
 import { AutoTextarea, inputClass } from "./fields";
 
-export type PhotoDraft = { notes: string; dimensions: Dimension[] };
+export type PhotoDraft = { notes: string; dimensions: Dimension[]; transcript: string };
+
+const WORDING = {
+  photo: { label: "Photo", alt: "Site photo", describe: "What does this photo show?" },
+  sketch: { label: "Sketch", alt: "Sketch", describe: "What does this sketch show?" },
+  paper: { label: "Page", alt: "Paper notes", describe: "Optional: what are these notes about?" },
+} as const;
 
 type Props = {
   index: number;
@@ -19,6 +25,8 @@ type Props = {
   draft: PhotoDraft;
   onChange: (next: PhotoDraft) => void;
   onMarkup: () => void;
+  // Shown under the picture (the typed-up text for paper notes).
+  extra?: React.ReactNode;
   // Someone else's visit: shown for reference, not editable.
   readOnly?: boolean;
 };
@@ -29,8 +37,11 @@ export function PhotoCard({
   draft,
   onChange,
   onMarkup,
+  extra,
   readOnly = false,
 }: Props) {
+  const words = WORDING[photo.kind];
+  const isPaper = photo.kind === "paper";
   const updateDim = (i: number, patch: Partial<Dimension>) =>
     onChange({
       ...draft,
@@ -40,14 +51,16 @@ export function PhotoCard({
   return (
     <li className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
       <div className="flex items-center justify-between text-sm">
-        <span className="font-semibold text-slate-900">Photo {index + 1}</span>
+        <span className="font-semibold text-slate-900">
+          {words.label} {index + 1}
+        </span>
         <span className="text-slate-500">{formatUkDateTime(photo.captured_at)}</span>
       </div>
 
       <a href={photoUrl(photo)} target="_blank" rel="noreferrer">
         <img
           src={photoUrl(photo)}
-          alt={draft.notes || `Site photo ${index + 1}`}
+          alt={draft.notes || `${words.alt} ${index + 1}`}
           loading="lazy"
           className="max-h-80 w-full rounded-md bg-slate-100 object-contain"
         />
@@ -62,7 +75,7 @@ export function PhotoCard({
             <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 font-medium text-red-700">Marked up</span>
           )}
         </p>
-        {!readOnly && (
+        {!readOnly && !isPaper && (
           <button
             type="button"
             onClick={onMarkup}
@@ -73,17 +86,20 @@ export function PhotoCard({
         )}
       </div>
 
+      {extra}
+
       <fieldset disabled={readOnly} className="contents">
       <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
         Description
         <AutoTextarea
-          minRows={2}
-          placeholder="What does this photo show?"
+          minRows={isPaper ? 1 : 2}
+          placeholder={words.describe}
           value={draft.notes}
           onChange={(e) => onChange({ ...draft, notes: e.target.value })}
         />
       </label>
 
+      {!isPaper && (
       <div className="flex flex-col gap-2">
         <p className="text-sm font-medium text-slate-700">Dimensions</p>
         {draft.dimensions.map((d, i) => (
@@ -142,6 +158,7 @@ export function PhotoCard({
           </button>
         )}
       </div>
+      )}
       </fieldset>
     </li>
   );
