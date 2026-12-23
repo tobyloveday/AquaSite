@@ -118,8 +118,22 @@ export function detailRows(visit: FullVisit): [string, string][] {
   ];
 }
 
+const KIND_LABEL = { photo: "Photo", sketch: "Sketch", paper: "Page" } as const;
+
 export function photoHeading(photo: VisitPhoto, index: number): string {
-  return `Photo ${index + 1} — ${formatUkDateTime(photo.captured_at)}`;
+  return `${KIND_LABEL[photo.kind] ?? "Photo"} ${index + 1} — ${formatUkDateTime(photo.captured_at)}`;
+}
+
+// The report's picture sections, numbered on from Site notes and Actions.
+// Photo log always appears; sketches and paper notes only when there are any.
+export function imageSections(visit: FullVisit): { num: number; title: string; photos: VisitPhoto[] }[] {
+  const of = (k: VisitPhoto["kind"]) => visit.photos.filter((p) => p.kind === k);
+  const list = [
+    { title: "Photo log", photos: of("photo"), always: true },
+    { title: "Sketches", photos: of("sketch"), always: false },
+    { title: "Paper notes", photos: of("paper"), always: false },
+  ].filter((s) => s.always || s.photos.length);
+  return list.map((s, i) => ({ num: 3 + i, title: `${s.title} (${s.photos.length})`, photos: s.photos }));
 }
 
 export function photoLocation(photo: VisitPhoto): string {

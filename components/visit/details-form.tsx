@@ -181,6 +181,7 @@ export function NotesForm({ value, onChange, readOnly = false }: Props) {
             value={quick}
             onValueChange={(t) => set("notes", setNote("general", t))}
             side={micFor("note-general", "general", true)}
+            active={dictation.activeId === "note-general"}
           />
           {listeningLine("note-general")}
         </fieldset>
@@ -243,6 +244,7 @@ export function NotesForm({ value, onChange, readOnly = false }: Props) {
                       value={text}
                       onValueChange={(t) => set("notes", setNote(section.key, t))}
                       side={micFor(id, section.key)}
+                      active={dictation.activeId === id}
                     />
                     {listeningLine(id)}
                   </div>
@@ -265,7 +267,28 @@ export function NotesForm({ value, onChange, readOnly = false }: Props) {
 
       <Card title="Actions">
         <fieldset disabled={readOnly} className="contents">
-          <ActionsEditor actions={value.actions} onChange={(actions) => set("actions", actions)} readOnly={readOnly} />
+          <ActionsEditor
+            actions={value.actions}
+            onChange={(actions) => set("actions", actions)}
+            readOnly={readOnly}
+            activeIndex={dictation.activeId?.startsWith("action-") ? Number(dictation.activeId.slice(7)) : null}
+            micFor={(i) =>
+              dictation.supported && !readOnly ? (
+                <MicButton
+                  active={dictation.activeId === `action-${i}`}
+                  onClick={() =>
+                    toggleMic(`action-${i}`, (cur, spoken) => ({
+                      ...cur,
+                      actions: cur.actions.map((a, idx) =>
+                        idx === i ? { ...a, description: appendDictation(a.description, spoken) } : a
+                      ),
+                    }))
+                  }
+                />
+              ) : null
+            }
+            listening={(i) => listeningLine(`action-${i}`)}
+          />
         </fieldset>
       </Card>
     </>
@@ -623,10 +646,16 @@ function ActionsEditor({
   actions,
   onChange,
   readOnly,
+  micFor,
+  activeIndex,
+  listening,
 }: {
   actions: Action[];
   onChange: (a: Action[]) => void;
   readOnly: boolean;
+  micFor: (i: number) => React.ReactNode;
+  activeIndex: number | null;
+  listening: (i: number) => React.ReactNode;
 }) {
   const update = (i: number, patch: Partial<Action>) =>
     onChange(actions.map((a, idx) => (idx === i ? { ...a, ...patch } : a)));
@@ -643,8 +672,11 @@ function ActionsEditor({
               placeholder="What needs doing"
               value={action.description}
               onChange={(e) => update(i, { description: e.target.value })}
+              active={activeIndex === i}
             />
+            {micFor(i)}
           </div>
+          <div className="pl-5">{listening(i)}</div>
           <div className="flex flex-wrap items-center gap-2 pl-5">
             <input
               type="text"

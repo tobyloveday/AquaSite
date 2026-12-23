@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { getPhotosBucket } from "@/lib/storage";
 import { getSessionFromRequest } from "@/lib/auth";
 import { findVisitForEdit } from "@/lib/visits";
+import { photoKind } from "@/lib/site-notes";
 
 const EXTENSION_BY_MIME: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -82,6 +83,7 @@ export async function POST(
     return NextResponse.json({ error: "photo and clientId are required." }, { status: 400 });
   }
 
+  const kind = photoKind(formData.get("kind"));
   const notesValue = formData.get("notes");
   const notes = typeof notesValue === "string" ? notesValue : "";
 
@@ -106,8 +108,8 @@ export async function POST(
   await db
     .prepare(
       `INSERT INTO photos
-         (id, visit_id, project_id, user_id, r2_object_key, latitude, longitude, notes, captured_at, synced_at, sync_status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), 'synced')
+         (id, visit_id, project_id, user_id, r2_object_key, latitude, longitude, notes, captured_at, synced_at, sync_status, kind)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), 'synced', ?)
        ON CONFLICT(id) DO UPDATE SET
          r2_object_key = excluded.r2_object_key,
          latitude = excluded.latitude,
@@ -126,7 +128,8 @@ export async function POST(
       latitude,
       longitude,
       notes,
-      capturedAt
+      capturedAt,
+      kind
     )
     .run();
 
@@ -134,6 +137,7 @@ export async function POST(
     {
       photo: {
         id: clientId,
+        kind,
         visitId,
         projectId: visit.project_id,
         latitude,

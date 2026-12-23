@@ -11,6 +11,7 @@ function AccountForm() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
@@ -53,18 +54,22 @@ function AccountForm() {
       <form onSubmit={submit} className="flex flex-col gap-3">
         <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
           {first ? "Temporary password" : "Current password"}
-          <input type="password" autoComplete="current-password" required value={current}
+          <input type={show ? "text" : "password"} autoCapitalize="none" spellCheck={false} autoComplete="current-password" required value={current}
             onChange={(e) => setCurrent(e.target.value)} className={inputClass} />
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
           New password
-          <input type="password" autoComplete="new-password" required minLength={10} value={next}
+          <input type={show ? "text" : "password"} autoCapitalize="none" spellCheck={false} autoComplete="new-password" required minLength={10} value={next}
             onChange={(e) => setNext(e.target.value)} className={inputClass} />
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
           Confirm new password
-          <input type="password" autoComplete="new-password" required minLength={10} value={confirm}
+          <input type={show ? "text" : "password"} autoCapitalize="none" spellCheck={false} autoComplete="new-password" required minLength={10} value={confirm}
             onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
+        </label>
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} className="h-4 w-4 accent-aqua" />
+          Show passwords
         </label>
         {error && <p className="text-sm text-red-600">{error}</p>}
         {done && !first && <p className="text-sm text-aqua-green">Password changed.</p>}

@@ -2,7 +2,7 @@
 // Imports only the specific types needed from @cloudflare/workers-types rather
 // than referencing the whole package, since its ambient globals (Request,
 // Response, fetch, ...) conflict with the DOM types Next.js needs elsewhere.
-import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
+import type { Ai, D1Database, R2Bucket } from "@cloudflare/workers-types";
 
 declare global {
   interface CloudflareEnv {
@@ -15,6 +15,8 @@ declare global {
     // Optional: Met Office Weather DataHub key (Cloudflare secret) for
     // filling in a visit's weather. Without it, weather is picked by hand.
     METOFFICE_API_KEY?: string;
+    // Cloudflare Workers AI, used to read photos of handwritten notes.
+    AI?: Ai;
   }
 }
 

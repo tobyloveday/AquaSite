@@ -3,7 +3,7 @@ import { getDb } from "@/lib/db";
 import { getPhotosBucket } from "@/lib/storage";
 import { getSessionFromRequest } from "@/lib/auth";
 import { findPhotoForEdit } from "@/lib/visits";
-import { cleanDimensions, MAX_PHOTO_NOTES } from "@/lib/site-notes";
+import { cleanDimensions, MAX_PHOTO_NOTES, MAX_TRANSCRIPT } from "@/lib/site-notes";
 
 export async function GET(
   request: NextRequest,
@@ -67,10 +67,21 @@ export async function PATCH(
   const notes = typeof body?.notes === "string" ? body.notes.slice(0, MAX_PHOTO_NOTES) : "";
   const dimensions = cleanDimensions(body?.dimensions);
 
-  await db
-    .prepare("UPDATE photos SET notes = ?, dimensions_json = ? WHERE id = ?")
-    .bind(notes, JSON.stringify(dimensions), id)
-    .run();
+  // Only paper notes send their text; left alone otherwise.
+  const transcript = typeof body?.transcript === "string" ? body.transcript.slice(0, MAX_TRANSCRIPT) : null;
 
-  return NextResponse.json({ photo: { id, notes, dimensions } });
+  if (transcript === null) {
+    await db
+      .prepare("UPDATE photos SET notes = ?, dimensions_json = ? WHERE id = ?")
+      .bind(notes, JSON.stringify(dimensions), id)
+      .run();
+  } else {
+    await db
+      .prepare("UPDATE photos SET notes = ?, dimensions_json = ?, transcript = ? WHERE id = ?")
+      .bind(notes, JSON.stringify(dimensions), transcript, id)
+      .run();
+  }
+  const saved = await db.prepare("SELECT transcript FROM photos WHERE id = ?").bind(id).first<{ transcript: string }>();
+
+  return NextResponse.json({ photo: { id, notes, dimensions, transcript: saved?.transcript ?? "" } });
 }

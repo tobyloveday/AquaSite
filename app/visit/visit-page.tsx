@@ -9,6 +9,8 @@ import {
   formatUkDate,
   formatUkDateTime,
   MAX_PHOTO_NOTES,
+  MAX_TRANSCRIPT,
+  type PhotoKind,
   noteText,
   splitConditions,
   ukNowTime,
@@ -18,6 +20,7 @@ import {
 } from "@/lib/site-notes";
 import { NotesForm, VisitInfoForm } from "@/components/visit/details-form";
 import { PhotoCard, type PhotoDraft } from "@/components/visit/photo-card";
+import { PaperTranscript } from "@/components/visit/paper-transcript";
 import { ReportPanel } from "@/components/visit/report-panel";
 import { MarkupEditor } from "@/components/visit/markup-editor";
 import type { Shape } from "@/lib/markup";
@@ -68,20 +71,41 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 // What the server would store, so blank rows or a half-typed action don't
 // count as unsaved changes.
 const cleanDetails = (d: VisitDetails) => cleanVisitDetails(d);
-const cleanDraft = (d: PhotoDraft): PhotoDraft => ({
+const cleanDraft = (d: { notes: string; dimensions: PhotoDraft["dimensions"]; transcript?: string }): PhotoDraft => ({
   notes: d.notes.slice(0, MAX_PHOTO_NOTES),
   dimensions: cleanDimensions(d.dimensions),
+  transcript: (d.transcript ?? "").slice(0, MAX_TRANSCRIPT),
 });
-const savedDraftOf = (p: { notes: string; dimensions: PhotoDraft["dimensions"] }): PhotoDraft => ({
+const savedDraftOf = (p: { notes: string; dimensions: PhotoDraft["dimensions"]; transcript?: string }): PhotoDraft => ({
   notes: p.notes,
   dimensions: p.dimensions,
+  transcript: p.transcript ?? "",
 });
 
 // Changes are saved a moment after typing stops.
 const AUTOSAVE_MS = 1200;
 const RETRY_MS = 15000;
 
-type Tab = "details" | "notes" | "photos" | "report";
+type Tab = "details" | "notes" | "photos" | "sketches" | "paper" | "report";
+
+// Wording for the three picture tabs.
+const IMAGE_TABS: Record<PhotoKind, { tab: Tab; title: string; take: string; none: string; intro?: string }> = {
+  photo: { tab: "photos", title: "Photos", take: "📷 Take photo", none: "No photos yet." },
+  sketch: {
+    tab: "sketches",
+    title: "Sketches",
+    take: "📷 Photo a sketch",
+    none: "No sketches yet.",
+    intro: "Drew something on paper? Take a photo of it, or add one from your library, and it goes in the report.",
+  },
+  paper: {
+    tab: "paper",
+    title: "Paper notes",
+    take: "📷 Photo your notes",
+    none: "No paper notes yet.",
+    intro: "Wrote notes on paper? Take a photo of each page. The app reads the handwriting and types it up for you to check.",
+  },
+};
 
 
 function getPosition(): Promise<GeolocationPosition | null> {
@@ -129,6 +153,7 @@ export default function VisitPage({ visitId }: { visitId: string }) {
   // Latest state for use inside async callbacks.
   const visitRef = useRef(visit);
   const detailsRef = useRef(details);
+  const saveError = useRef<string | null>(null);
   const draftsRef = useRef(drafts);
   visitRef.current = visit;
   detailsRef.current = details;
@@ -147,7 +172,7 @@ export default function VisitPage({ visitId }: { visitId: string }) {
     for (const p of next.photos) {
       const prevPhoto = prev?.photos.find((x) => x.id === p.id);
       const unsaved = curDrafts[p.id] && prevPhoto && !same(cleanDraft(curDrafts[p.id]), savedDraftOf(prevPhoto));
-      merged[p.id] = unsaved ? curDrafts[p.id] : { notes: p.notes, dimensions: p.dimensions };
+      merged[p.id] = unsaved ? curDrafts[p.id] : savedDraftOf(p);
     }
     setDrafts(merged);
     setVisit(next);
@@ -224,7 +249,7 @@ export default function VisitPage({ visitId }: { visitId: string }) {
           const d = backup.drafts[p.id];
           const base = backup.base.photos[p.id];
           if (d && base && same(base, savedDraftOf(p)) && !same(cleanDraft(d), savedDraftOf(p))) {
-            restoredDrafts[p.id] = d;
+            restoredDrafts[p.id] = savedDraftOf(d);
             any = true;
           }
         }
@@ -341,7 +366,11 @@ export default function VisitPage({ visitId }: { visitId: string }) {
           body: JSON.stringify(current),
           keepalive: true,
         });
-        if (!res.ok) throw new Error();
+        if (!res.ok) {
+          const body = (await res.json().catch(() => null)) as { error?: string } | null;
+          saveError.current = body?.error ?? `The server refused the save (${res.status}).`;
+          throw new Error();
+        }
         const data = (await res.json()) as { visit: FullVisit };
         // Keep what's on screen (the user may have typed more meanwhile);
         // only the saved copy changes.
@@ -367,7 +396,8 @@ export default function VisitPage({ visitId }: { visitId: string }) {
     if (pending) await pending;
     const draft = draftsRef.current[id];
     const photo = visitRef.current?.photos.find((p) => p.id === id);
-    if (!draft || !photo) return false;
+    // Nothing to save: no edits, or the photo has gone.
+    if (!draft || !photo) return true;
     if (same(cleanDraft(draft), savedDraftOf(photo))) return true;
     const run = (async () => {
       setSavingPhotos((s) => ({ ...s, [id]: true }));
@@ -378,7 +408,11 @@ export default function VisitPage({ visitId }: { visitId: string }) {
           body: JSON.stringify(draft),
           keepalive: true,
         });
-        if (!res.ok) throw new Error();
+        if (!res.ok) {
+          const body = (await res.json().catch(() => null)) as { error?: string } | null;
+          saveError.current = `A photo description couldn’t be saved: ${body?.error ?? `server error ${res.status}`}`;
+          throw new Error();
+        }
         const data = (await res.json()) as { photo: PhotoDraft & { id: string } };
         const saved = savedDraftOf(data.photo);
         setVisit((v) =>
@@ -410,14 +444,25 @@ export default function VisitPage({ visitId }: { visitId: string }) {
     return results.every(Boolean);
   }
 
-  async function saveAll(): Promise<FullVisit | null> {
+  // The latest visit from the server, or the reason it can't be had.
+  async function saveAll(): Promise<FullVisit | string> {
+    const noSignal = "No signal right now, so the report wasn’t created. Try again when you have signal.";
     // Someone else's visit: nothing to save, just use the latest copy.
-    if (visit && !visit.can_edit) return reloadOnline();
-    if (!(await saveAllPending())) return null;
+    if (visit && !visit.can_edit) return (await reloadOnline()) ?? noSignal;
+    saveError.current = null;
+    if (!(await saveAllPending())) {
+      if (notUploadedRef.current) return "This visit hasn’t uploaded yet. Wait for signal, then try again.";
+      return saveError.current ?? "Couldn’t save your latest changes, so the report wasn’t created. Please try again.";
+    }
     // Photos still on the phone must upload first.
     await flushQueue();
-    if ((await refreshQueue()).length) return null;
-    return reloadOnline();
+    const left = await refreshQueue();
+    const failed = left.filter((i) => i.kind === "photo" && i.error).length;
+    if (failed) {
+      return `${failed} photo${failed === 1 ? "" : "s"} on this visit couldn’t upload. On the Photos tab, tap Try again or Remove photo, then create the report.`;
+    }
+    if (left.length) return "Photos are still uploading. Wait until they’ve finished, then try again.";
+    return (await reloadOnline()) ?? noSignal;
   }
 
   function onMarkupSaved(id: string, markup: Shape[], version: string) {
@@ -429,7 +474,7 @@ export default function VisitPage({ visitId }: { visitId: string }) {
     setMarkupPhotoId(null);
   }
 
-  async function handleCapture(event: React.ChangeEvent<HTMLInputElement>) {
+  const handleCapture = (photoKind: PhotoKind) => async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
     if (files.length === 0) return;
@@ -461,6 +506,7 @@ export default function VisitPage({ visitId }: { visitId: string }) {
           photoId,
           visitId,
           blob: photo,
+          photoKind,
           capturedAt: new Date(fileTime).toISOString(),
           latitude: position?.coords.latitude ?? null,
           longitude: position?.coords.longitude ?? null,
@@ -476,6 +522,13 @@ export default function VisitPage({ visitId }: { visitId: string }) {
     setUploading(false);
     setUploadStatus(null);
     void flushQueue();
+  };
+
+  // Text read from a page of paper notes: shown straight away and kept as
+  // the saved copy, so autosave doesn't overwrite it.
+  function onTranscribed(id: string, transcript: string) {
+    setVisit((v) => (v ? { ...v, photos: v.photos.map((p) => (p.id === id ? { ...p, transcript } : p)) } : v));
+    setDrafts((d) => ({ ...d, [id]: { ...(d[id] ?? { notes: "", dimensions: [] }), transcript } }));
   }
 
   async function deleteVisit() {
@@ -542,15 +595,15 @@ export default function VisitPage({ visitId }: { visitId: string }) {
   }
 
   const markupPhoto = visit.photos.find((p) => p.id === markupPhotoId) ?? null;
+  const pendingOf = (k: PhotoKind) => pendingPhotos.filter((i) => (i.photoKind ?? "photo") === k);
   const notesFilled = NOTE_SECTIONS.filter((s) => noteText(details.notes, s.key).trim()).length;
   const tabs: { key: Tab; label: string; badge?: string }[] = [
     { key: "details", label: "Details" },
     { key: "notes", label: "Notes", badge: notesFilled ? String(notesFilled) : undefined },
-    {
-      key: "photos",
-      label: "Photos",
-      badge: visit.photos.length + pendingPhotos.length ? String(visit.photos.length + pendingPhotos.length) : undefined,
-    },
+    ...(["photo", "sketch", "paper"] as const).map((k) => {
+      const n = visit.photos.filter((p) => p.kind === k).length + pendingOf(k).length;
+      return { key: IMAGE_TABS[k].tab, label: IMAGE_TABS[k].title, badge: n ? String(n) : undefined };
+    }),
     { key: "report", label: "Report" },
   ];
 
@@ -611,7 +664,7 @@ export default function VisitPage({ visitId }: { visitId: string }) {
       )}
 
       <div className="sticky top-0 z-30 -mx-4 bg-slate-50/95 px-4 pb-2 pt-1 backdrop-blur">
-        <div role="tablist" aria-label="Visit sections" className="grid grid-cols-4 gap-1 rounded-lg bg-slate-200/70 p-1">
+        <div role="tablist" aria-label="Visit sections" className="grid grid-cols-3 gap-1 rounded-lg bg-slate-200/70 p-1">
           {tabs.map((t) => (
             <button
               key={t.key}
@@ -655,63 +708,87 @@ export default function VisitPage({ visitId }: { visitId: string }) {
         />
       )}
 
-      {tab === "photos" && (
-        <Card title={`Photos (${visit.photos.length + pendingPhotos.length})`}>
-          {visit.can_edit && (
-            <div className="flex flex-wrap gap-2">
-              <label className="cursor-pointer rounded-md bg-aqua px-4 py-2 font-medium text-white">
-                {uploading ? "Uploading…" : "📷 Take photo"}
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  onChange={handleCapture}
-                  disabled={uploading}
-                  className="hidden"
-                />
-              </label>
-              <label className="cursor-pointer rounded-md border border-slate-300 px-4 py-2 font-medium text-slate-700">
-                Add from library
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={handleCapture}
-                  disabled={uploading}
-                  className="hidden"
-                />
-              </label>
-            </div>
-          )}
-          {uploadStatus && <p className="text-sm text-slate-500">{uploadStatus}</p>}
+      {(["photo", "sketch", "paper"] as const).map((k) => {
+        const words = IMAGE_TABS[k];
+        if (tab !== words.tab) return null;
+        const pending = pendingOf(k);
+        const saved = visit.photos.filter((p) => p.kind === k);
+        return (
+          <Card key={k} title={`${words.title} (${saved.length + pending.length})`}>
+            {words.intro && visit.can_edit && <p className="-mt-2 text-sm text-slate-600">{words.intro}</p>}
+            {visit.can_edit && (
+              <div className="flex flex-wrap gap-2">
+                <label className="cursor-pointer rounded-md bg-aqua px-4 py-2 font-medium text-white">
+                  {uploading ? "Uploading…" : words.take}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handleCapture(k)}
+                    disabled={uploading}
+                    className="hidden"
+                    data-kind={k}
+                  />
+                </label>
+                <label className="cursor-pointer rounded-md border border-slate-300 px-4 py-2 font-medium text-slate-700">
+                  Add from library
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleCapture(k)}
+                    disabled={uploading}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+            )}
+            {uploadStatus && <p className="text-sm text-slate-500">{uploadStatus}</p>}
 
-          {pendingPhotos.length > 0 && (
-            <ul className="flex flex-col gap-4">
-              {pendingPhotos.map((item) => (
-                <PendingPhoto key={item.key} item={item} offline={offline} />
-              ))}
-            </ul>
-          )}
+            {pending.length > 0 && (
+              <ul className="flex flex-col gap-4">
+                {pending.map((item) => (
+                  <PendingPhoto key={item.key} item={item} offline={offline} />
+                ))}
+              </ul>
+            )}
 
-          {visit.photos.length === 0 && pendingPhotos.length === 0 ? (
-            <p className="text-sm text-slate-500">No photos yet.</p>
-          ) : (
-            <ul className="flex flex-col gap-4">
-              {visit.photos.map((photo, index) => (
-                <PhotoCard
-                  key={photo.id}
-                  index={index}
-                  photo={photo}
-                  draft={drafts[photo.id] ?? savedDraftOf(photo)}
-                  onChange={(next) => setDrafts((d) => ({ ...d, [photo.id]: next }))}
-                  onMarkup={() => setMarkupPhotoId(photo.id)}
-                  readOnly={!visit.can_edit}
-                />
-              ))}
-            </ul>
-          )}
-        </Card>
-      )}
+            {saved.length === 0 && pending.length === 0 ? (
+              <p className="text-sm text-slate-500">{words.none}</p>
+            ) : (
+              <ul className="flex flex-col gap-4">
+                {saved.map((photo, index) => {
+                  const draft = drafts[photo.id] ?? savedDraftOf(photo);
+                  const update = (next: PhotoDraft) => setDrafts((d) => ({ ...d, [photo.id]: next }));
+                  return (
+                    <PhotoCard
+                      key={photo.id}
+                      index={index}
+                      photo={photo}
+                      draft={draft}
+                      onChange={update}
+                      onMarkup={() => setMarkupPhotoId(photo.id)}
+                      readOnly={!visit.can_edit}
+                      extra={
+                        k === "paper" ? (
+                          <PaperTranscript
+                            photoId={photo.id}
+                            value={draft.transcript}
+                            onChange={(transcript) => update({ ...draft, transcript })}
+                            onTranscribed={(t) => onTranscribed(photo.id, t)}
+                            readOnly={!visit.can_edit}
+                            offline={offline}
+                          />
+                        ) : null
+                      }
+                    />
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+        );
+      })}
 
       {tab === "report" && (
         <>

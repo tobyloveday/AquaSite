@@ -20,7 +20,7 @@ import {
   WidthType,
 } from "docx";
 import { BRAND } from "@/lib/brand";
-import { noteLines, type FullVisit } from "@/lib/site-notes";
+import { noteLines, type FullVisit, type VisitPhoto } from "@/lib/site-notes";
 import {
   detailRows,
   formatUkDate,
@@ -29,6 +29,7 @@ import {
   noteSections,
   photoDimensionLines,
   photoHeading,
+  imageSections,
   photoLocation,
   reportTitle,
   type ReportImage,
@@ -168,10 +169,10 @@ function fitImage(image: ReportImage) {
   return { width: Math.round(image.width * scale), height: Math.round(image.height * scale) };
 }
 
-function photoBlocks(visit: FullVisit, images: Map<string, ReportImage>): Paragraph[] {
-  if (visit.photos.length === 0) return [para("")];
+function photoBlocks(photos: VisitPhoto[], images: Map<string, ReportImage>): Paragraph[] {
+  if (photos.length === 0) return [para("")];
 
-  return visit.photos.flatMap((photo, index) => {
+  return photos.flatMap((photo, index) => {
     const image = images.get(photo.id);
     const blocks: Paragraph[] = [
       new Paragraph({
@@ -193,6 +194,9 @@ function photoBlocks(visit: FullVisit, images: Map<string, ReportImage>): Paragr
 
     if (photo.notes) {
       blocks.push(new Paragraph({ spacing: { after: 60 }, children: textRuns(photo.notes) }));
+    }
+    if (photo.kind === "paper" && photo.transcript.trim()) {
+      blocks.push(subheading("Typed-up notes"), ...noteParas(photo.transcript));
     }
     for (const line of photoDimensionLines(photo)) {
       blocks.push(
@@ -304,8 +308,10 @@ export async function buildDocx(
           ...notesBlocks(visit),
           heading("2   Actions"),
           ...(visit.actions.length ? [actionsTable(visit)] : [para("")]),
-          heading(`3   Photo log (${visit.photos.length})`),
-          ...photoBlocks(visit, images),
+          ...imageSections(visit).flatMap((sec) => [
+            heading(`${sec.num}   ${sec.title}`),
+            ...photoBlocks(sec.photos, images),
+          ]),
           new Paragraph({
             spacing: { before: 360 },
             children: [new TextRun({ text: generatedLine(), italics: true, color: GREY, size: 16 })],
