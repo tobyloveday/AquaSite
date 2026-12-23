@@ -7,6 +7,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -52,13 +53,25 @@ export default function LoginPage() {
         <label className="flex flex-col gap-1 text-sm text-slate-700">
           Password
           <input
-            type="password"
+            type={showPassword ? "text" : "password"}
             required
             autoComplete="current-password"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             className="rounded-md border border-slate-300 px-3 py-2"
           />
+        </label>
+        <label className="-mt-2 flex items-center gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            checked={showPassword}
+            onChange={(event) => setShowPassword(event.target.checked)}
+            className="h-4 w-4 accent-aqua"
+          />
+          Show password
         </label>
         {error && <p className="text-sm text-red-600">{error}</p>}
         <button
