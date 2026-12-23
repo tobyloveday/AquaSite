@@ -30,15 +30,15 @@ export async function POST(request: NextRequest) {
   const visitDate = cleanDate(body?.visitDate) || ukToday();
   const timeOn = cleanTime(body?.timeOn) || ukNowTime();
 
-  // Repeat visits usually have the same people and purpose, so start from the
-  // project's last visit. Weather and notes start blank.
+  // Repeat visits usually have the same purpose, so start from the project's
+  // last visit. Attendees start with the person doing the visit.
   const last = await db
     .prepare(
-      `SELECT attendees, purpose FROM site_visits WHERE project_id = ?
+      `SELECT purpose FROM site_visits WHERE project_id = ?
        ORDER BY COALESCE(visit_date, date(started_at)) DESC, started_at DESC LIMIT 1`
     )
     .bind(projectId)
-    .first<{ attendees: string | null; purpose: string | null }>();
+    .first<{ purpose: string | null }>();
 
   // A visit started with no signal brings its own id, made on the phone, so
   // the upload can be retried safely.
@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
       `INSERT INTO site_visits (id, project_id, user_id, visit_date, time_on, attendees, purpose)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
     )
-    .bind(id, projectId, session.id, visitDate, timeOn, last?.attendees || null, last?.purpose || null)
+    .bind(id, projectId, session.id, visitDate, timeOn, session.name, last?.purpose || null)
     .run();
 
   const visit = await db

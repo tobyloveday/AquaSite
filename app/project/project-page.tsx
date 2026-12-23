@@ -118,7 +118,7 @@ export default function ProjectDetailPage({ projectId }: { projectId: string }) 
       setStarting(false);
       return;
     }
-    // Carry over attendees and purpose from the last visit, if it's on the phone.
+    // Carry over the purpose from the last visit, if it's on the phone.
     const last = visits?.[0] ? await readCache<{ visit: FullVisit }>(visitUrl(visits[0].id)) : undefined;
     const { site: _site, ...info } = project;
     const id = await startVisitOffline({
@@ -126,7 +126,7 @@ export default function ProjectDetailPage({ projectId }: { projectId: string }) 
       visitDate,
       timeOn,
       authorName: localStorage.getItem(ME_KEY) ?? "",
-      carryOver: last ? { attendees: last.visit.attendees, purpose: last.visit.purpose } : undefined,
+      carryOver: last ? { purpose: last.visit.purpose } : undefined,
     });
     router.push(visitHref(id));
   }

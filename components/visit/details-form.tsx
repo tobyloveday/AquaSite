@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   GROUND_OPTIONS,
   NOTE_SECTIONS,
@@ -15,6 +15,7 @@ import {
   type VisitDetails,
 } from "@/lib/site-notes";
 import { appendDictation, useDictation } from "@/lib/use-dictation";
+import { AQUA_STAFF, joinAttendees, splitAttendees } from "@/lib/staff";
 import { AutoTextarea, Card, Field, NoteBox, inputClass } from "./fields";
 
 const OTHER = "__other__";
@@ -27,8 +28,22 @@ type Props = {
 };
 
 // Date, times, purpose, attendees and weather.
-export function VisitInfoForm({ value, onChange, readOnly = false }: Props) {
+export function VisitInfoForm({
+  value,
+  onChange,
+  readOnly = false,
+  visitId,
+  autoWeather = false,
+}: Props & {
+  // Lets the weather be looked up from the Met Office for this visit's site.
+  visitId?: string;
+  // Fill in the weather straight away (a new visit with none set yet).
+  autoWeather?: boolean;
+}) {
   const set = <K extends keyof VisitDetails>(key: K, v: VisitDetails[K]) => onChange({ ...value, [key]: v });
+  // Latest value, for when the weather lookup comes back.
+  const latest = useRef({ value, onChange });
+  latest.current = { value, onChange };
 
   return (
     <Card title="Visit details">
@@ -63,18 +78,22 @@ export function VisitInfoForm({ value, onChange, readOnly = false }: Props) {
 
         <PurposeField value={value.purpose} onChange={(v) => set("purpose", v)} />
 
-        <Field label="Attendees">
-          <input
-            type="text"
-            placeholder="e.g. J. Smith (PC site manager), A. Patel (client)"
-            value={value.attendees}
-            onChange={(e) => set("attendees", e.target.value)}
-            className={inputClass}
-          />
-        </Field>
+        <AttendeesField value={value.attendees} onChange={(v) => set("attendees", v)} readOnly={readOnly} />
 
         <ConditionsFields value={value.weather} onChange={(v) => set("weather", v)} />
       </fieldset>
+
+      {visitId && !readOnly && (
+        <MetOfficeWeather
+          visitId={visitId}
+          auto={autoWeather}
+          onWeather={(option) => {
+            const { value: cur, onChange: change } = latest.current;
+            const { ground } = splitConditions(cur.weather);
+            change({ ...cur, weather: joinConditions(option, ground) });
+          }}
+        />
+      )}
     </Card>
   );
 }
@@ -254,6 +273,177 @@ function MicButton({ active, onClick, big = false }: { active: boolean; onClick:
     >
       {active ? "■" : "🎤"}
     </button>
+  );
+}
+
+type SiteWeather = { option: string; summary: string; time: string };
+
+// Looks up the weather at the site from the Met Office and fills it in.
+function MetOfficeWeather({
+  visitId,
+  auto,
+  onWeather,
+}: {
+  visitId: string;
+  auto: boolean;
+  onWeather: (option: string) => void;
+}) {
+  const [state, setState] = useState<
+    | { kind: "idle" }
+    | { kind: "loading" }
+    | { kind: "done"; weather: SiteWeather }
+    | { kind: "error"; message: string; code?: string }
+  >({ kind: "idle" });
+  const tried = useRef(false);
+
+  const lookUp = async (fill: boolean) => {
+    setState({ kind: "loading" });
+    try {
+      const res = await fetch(`/api/visits/${visitId}/weather`, { signal: AbortSignal.timeout(12000) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setState({ kind: "error", message: data.error || "Weather lookup failed.", code: data.code });
+        return;
+      }
+      setState({ kind: "done", weather: data.weather });
+      if (fill) onWeather(data.weather.option);
+    } catch {
+      setState({ kind: "error", message: "No signal: pick the weather by hand." });
+    }
+  };
+
+  useEffect(() => {
+    if (auto && !tried.current && navigator.onLine) {
+      tried.current = true;
+      void lookUp(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto]);
+
+  // Not set up yet: say nothing rather than show a button that can't work.
+  if (state.kind === "error" && state.code === "no_key") return null;
+
+  const at = (iso: string) =>
+    new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+
+  return (
+    <div className="mt-3 flex flex-col gap-1.5 rounded-md bg-aqua-light/30 p-3 text-sm" data-testid="met-office">
+      {state.kind === "done" && (
+        <p className="text-slate-700">
+          <span className="font-medium text-aqua">Met Office forecast for the site, {at(state.weather.time)}:</span>{" "}
+          {state.weather.summary}
+        </p>
+      )}
+      {state.kind === "error" && <p className="text-slate-600">{state.message}</p>}
+      {!(state.kind === "error" && state.code === "no_location") && (
+        <button
+          type="button"
+          onClick={() => void lookUp(true)}
+          disabled={state.kind === "loading"}
+          className="self-start rounded-md border border-aqua/40 bg-white px-3 py-1.5 font-medium text-aqua disabled:opacity-50"
+        >
+          {state.kind === "loading" ? "Checking the Met Office…" : "☁️ Fill weather from Met Office"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// Attendees as a list: Aqua staff picked from a dropdown, anyone else typed.
+function AttendeesField({
+  value,
+  onChange,
+  readOnly,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  readOnly: boolean;
+}) {
+  const names = splitAttendees(value);
+  const [other, setOther] = useState("");
+  const has = (n: string) => names.some((x) => x.toLowerCase() === n.toLowerCase());
+  const add = (n: string) => {
+    const name = n.trim();
+    if (name && !has(name)) onChange(joinAttendees([...names, name]));
+  };
+  const remove = (i: number) => onChange(joinAttendees(names.filter((_, idx) => idx !== i)));
+  const staffLeft = AQUA_STAFF.filter((n) => !has(n));
+
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm font-medium text-slate-700">Attendees</p>
+      {names.length === 0 ? (
+        <p className="text-sm text-slate-500">No attendees yet.</p>
+      ) : (
+        <ul className="flex flex-wrap gap-2" data-testid="attendees">
+          {names.map((n, i) => (
+            <li
+              key={`${n}-${i}`}
+              className={`flex items-center gap-1 rounded-full py-1 pl-3 text-sm ${readOnly ? "pr-3" : "pr-1"} ${
+                (AQUA_STAFF as readonly string[]).includes(n) ? "bg-aqua/10 text-aqua" : "bg-slate-100 text-slate-800"
+              }`}
+            >
+              {n}
+              {!readOnly && (
+                <button
+                  type="button"
+                  aria-label={`Remove ${n}`}
+                  onClick={() => remove(i)}
+                  className="flex h-6 w-6 items-center justify-center rounded-full text-slate-500 hover:bg-white"
+                >
+                  ✕
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!readOnly && (
+        <>
+          <select
+            aria-label="Add Aqua staff"
+            value=""
+            onChange={(e) => add(e.target.value)}
+            className={inputClass}
+          >
+            <option value="">+ Add Aqua Consultants staff…</option>
+            {staffLeft.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              aria-label="Add someone else"
+              placeholder="Someone else, e.g. J. Smith (PC site manager)"
+              value={other}
+              onChange={(e) => setOther(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  add(other);
+                  setOther("");
+                }
+              }}
+              className={`${inputClass} min-w-0 flex-1`}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                add(other);
+                setOther("");
+              }}
+              disabled={!other.trim()}
+              className="shrink-0 rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 disabled:opacity-40"
+            >
+              Add
+            </button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 

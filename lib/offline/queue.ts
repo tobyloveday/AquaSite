@@ -102,7 +102,7 @@ export async function startVisitOffline(opts: {
   visitDate: string;
   timeOn: string;
   authorName: string;
-  carryOver?: { attendees: string; purpose: string };
+  carryOver?: { purpose: string };
 }): Promise<string> {
   const visitId = crypto.randomUUID();
   const visit: FullVisit = {
@@ -117,7 +117,7 @@ export async function startVisitOffline(opts: {
     visit_date: opts.visitDate,
     time_on: opts.timeOn,
     time_off: "",
-    attendees: opts.carryOver?.attendees ?? "",
+    attendees: opts.authorName,
     weather: "",
     purpose: opts.carryOver?.purpose ?? "",
     general_notes: "",
